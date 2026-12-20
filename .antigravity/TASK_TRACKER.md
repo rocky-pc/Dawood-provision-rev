@@ -7,14 +7,14 @@ Status Legend: `PENDING` | `IN_PROGRESS` | `IMPLEMENTED` | `TESTED` | `COMPLETED
 | T-00 | Blueprint Analysis & Reuse/Dependency Audit | COMPLETED | Orchestrator | Blueprint read; Category A/B/C audit documented |
 | T-01 | Phase 0: Laravel 12 + Inertia/React/TS/Tailwind Bootstrap | COMPLETED | Orchestrator | `tsc --noEmit`, `vite build`, `php artisan test` passing |
 | T-02 | Phase 0: `.antigravity/` Docs & Independent Git Init | COMPLETED | Orchestrator | Initialized repo + `https://github.com/rocky-pc/Dawood-provision-rev.git` |
-| T-03 | Phase 1: Core Migrations (Auth, RBAC, Zones, Modules, Settings) | IN_PROGRESS | Database | Consolidating 18-domain schema from `08_DATABASE_SCHEMA.md` |
-| T-04 | Phase 1: Commerce Migrations (Vendors, Stores, Catalog, Orders, Finance) | PENDING | Database | Explicit FKs + MySQL/SQLite portability |
-| T-05 | Phase 1: Marketing, Parcel, Rx, CMS, AI/Reels/Tax Migrations | PENDING | Database | Remaining domain tables |
-| T-06 | Phase 1: Eloquent Models & Seeders (Singapore Zone 2 + SuperAdmin) | PENDING | Database | Deterministic seeders |
-| T-07 | Phase 2: Auth, RBAC (`AdminPermissionRegistry`), `ZoneScope` & Security Middleware | PENDING | Backend | Zero `p_token`, 100% route RBAC |
-| T-08 | Phase 2: React `AdminShell`, V2 Topbar/Sidebar, `Ctrl+K`, Shared UI Primitives | PENDING | Frontend | Tailwind + TypeScript + Inertia |
-| T-09 | Phase 3: Dashboards (`Module`, `Users`, `Dispatch`, `Transactions`) & Search | PENDING | Backend+Frontend | Single-scan KPIs + charts |
-| T-10 | Phase 4: Zones (Z3 Gate), Areas, ZipCodes, 9-Step DeliveryCharge, ETA, Surge & Fleet | PENDING | Backend+Frontend | Panel-managed DM workflow |
+| T-03 | Phase 1: Core Migrations (Auth, RBAC, Zones, Modules, Settings) | COMPLETED | Database | 19 migrations, 207+ tables, SQLite & MySQL 8 portable |
+| T-04 | Phase 1: Commerce Migrations (Vendors, Stores, Catalog, Orders, Finance) | COMPLETED | Database | Verified via `migrate:fresh --seed` |
+| T-05 | Phase 1: Marketing, Parcel, Rx, CMS, AI/Reels/Tax Migrations | COMPLETED | Database | Verified via `migrate:fresh --seed` |
+| T-06 | Phase 1: Eloquent Models & Seeders (Singapore Zone 2 + SuperAdmin) | COMPLETED | Database | 188 models + 8 idempotent seeders verified |
+| T-07 | Phase 2: Auth, RBAC (`AdminPermissionRegistry`), `ZoneScope` & Security Middleware | COMPLETED | Backend | Zero `p_token`, 100% route RBAC verified |
+| T-08 | Phase 2: React `AdminShell`, V2 Topbar/Sidebar, `Ctrl+K`, Shared UI Primitives | COMPLETED | Frontend | Tailwind v4 + TS + Vite build 0 errors |
+| T-09 | Phase 3: Dashboards (`Module`, `Users`, `Dispatch`, `Transactions`) & Search | COMPLETED | Backend+Frontend | All 4 dashboards + `Ctrl+K` search tested |
+| T-10 | Phase 4: Zones (Z3 Gate), Areas, ZipCodes, 9-Step DeliveryCharge, ETA, Surge & Fleet | IN_PROGRESS | Backend+Frontend | Delegating next |
 | T-11 | Phase 5: Vendors, Stores, Subscriptions, Customers, Wallet, Loyalty, ProCustomer, Chat | PENDING | Backend+Frontend | Suspend latch & cash-limit guard |
 | T-12 | Phase 6: Catalog, Items, Variations, `TempProduct`, Pharmacy & AI Auto-Fill | PENDING | Backend+Frontend | Variation matrix & diff approval |
 | T-13 | Phase 7: Orders (11 tabs, Edit, Offline, Repeat, Refund), POS, Parcel & Prescriptions | PENDING | Backend+Frontend | Full state machine & POS terminal |

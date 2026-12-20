@@ -5,6 +5,6 @@
 
 | Phase / Suite | Command | Result | Date | Notes |
 |---|---|---|---|---|
-| Phase 0 Bootstrap | `npm run typecheck` (`tsc --noEmit`) | PASS (0 errors) | 2026-12-20 | Strict TS verified |
-| Phase 0 Bootstrap | `npm run build` (`vite build`) | PASS (3.72s) | 2026-12-20 | React 19 + Inertia v3 + Tailwind v4 bundle built |
-| Phase 0 Bootstrap | `php artisan test` | PASS (2/2 tests, 2 assertions, 1.09s) | 2026-12-20 | Clean Laravel 12 app + Inertia response verified |
+| Phase 0 Bootstrap | `npm run typecheck`, `npm run build` | PASS (0 errors) | 2026-12-20 | Strict TS + Vite bundle |
+| Phase 1 Schema & Seeders | `php artisan migrate:fresh --seed --force`, `db:seed --force` | PASS | 2026-12-20 | 19 migrations, 8 idempotent seeders, Zone 2 Z3=true |
+| Phase 2 & 3 Auth, RBAC, Dashboards | `php artisan test` | PASS (8/8 tests, 69 assertions) | 2026-12-20 | 100% admin routes auth+module guarded, zero `p_token` |
