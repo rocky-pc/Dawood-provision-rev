@@ -48,4 +48,5 @@ Route::prefix('admin')
         });
 
         require __DIR__.'/admin_logistics.php';
+        require __DIR__.'/admin_vendors_customers.php';
     });
