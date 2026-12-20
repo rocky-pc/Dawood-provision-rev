@@ -14,8 +14,8 @@ Status Legend: `PENDING` | `IN_PROGRESS` | `IMPLEMENTED` | `TESTED` | `COMPLETED
 | T-07 | Phase 2: Auth, RBAC (`AdminPermissionRegistry`), `ZoneScope` & Security Middleware | COMPLETED | Backend | Zero `p_token`, 100% route RBAC verified |
 | T-08 | Phase 2: React `AdminShell`, V2 Topbar/Sidebar, `Ctrl+K`, Shared UI Primitives | COMPLETED | Frontend | Tailwind v4 + TS + Vite build 0 errors |
 | T-09 | Phase 3: Dashboards (`Module`, `Users`, `Dispatch`, `Transactions`) & Search | COMPLETED | Backend+Frontend | All 4 dashboards + `Ctrl+K` search tested |
-| T-10 | Phase 4: Zones (Z3 Gate), Areas, ZipCodes, 9-Step DeliveryCharge, ETA, Surge & Fleet | IN_PROGRESS | Backend+Frontend | Delegating next |
-| T-11 | Phase 5: Vendors, Stores, Subscriptions, Customers, Wallet, Loyalty, ProCustomer, Chat | PENDING | Backend+Frontend | Suspend latch & cash-limit guard |
+| T-10 | Phase 4: Zones (Z3 Gate), Areas, ZipCodes, 9-Step DeliveryCharge, ETA, Surge & Fleet | COMPLETED | Backend+Frontend | 14 React pages, 17 PHP files, 16 tests (271 assertions) passing |
+| T-11 | Phase 5: Vendors, Stores, Subscriptions, Customers, Wallet, Loyalty, ProCustomer, Chat | IN_PROGRESS | Backend+Frontend | Delegated to Backend & Frontend agents |
 | T-12 | Phase 6: Catalog, Items, Variations, `TempProduct`, Pharmacy & AI Auto-Fill | PENDING | Backend+Frontend | Variation matrix & diff approval |
 | T-13 | Phase 7: Orders (11 tabs, Edit, Offline, Repeat, Refund), POS, Parcel & Prescriptions | PENDING | Backend+Frontend | Full state machine & POS terminal |
 | T-14 | Phase 8: Finance (Ledger, Withdrawals, Disbursements, Cash) & `TaxModule` | PENDING | Backend+Frontend | Balance invariant & tax engine |

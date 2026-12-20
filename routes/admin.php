@@ -46,4 +46,6 @@ Route::prefix('admin')
             Route::delete('/delete/{id}', [EmployeeController::class, 'destroy'])->name('delete');
             Route::get('/export/{type}', [EmployeeController::class, 'export'])->name('export');
         });
+
+        require __DIR__.'/admin_logistics.php';
     });
