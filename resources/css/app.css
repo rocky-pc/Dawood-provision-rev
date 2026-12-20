@@ -1,0 +1,9 @@
+@import "tailwindcss";
+
+@theme {
+    --color-brand-primary: #0f766e;
+    --color-brand-primary-hover: #0d9488;
+    --color-brand-accent: #f59e0b;
+    --color-surface-sidebar: #0f172a;
+    --color-surface-topbar: #ffffff;
+}
