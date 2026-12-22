@@ -16,9 +16,9 @@ Status Legend: `PENDING` | `IN_PROGRESS` | `IMPLEMENTED` | `TESTED` | `COMPLETED
 | T-09 | Phase 3: Dashboards (`Module`, `Users`, `Dispatch`, `Transactions`) & Search | COMPLETED | Backend+Frontend | All 4 dashboards + `Ctrl+K` search tested |
 | T-10 | Phase 4: Zones (Z3 Gate), Areas, ZipCodes, 9-Step DeliveryCharge, ETA, Surge & Fleet | COMPLETED | Backend+Frontend | 14 React pages, 17 PHP files, 16 tests passing |
 | T-11 | Phase 5: Vendors, Stores, Subscriptions, Customers, Wallet, Loyalty, ProCustomer, Chat | COMPLETED | Backend+Frontend | 24 React pages, 18 PHP files, 23 tests passing |
-| T-12 | Phase 6: Catalog, Items, Variations, `TempProduct`, Pharmacy & AI Auto-Fill | COMPLETED | Backend+Frontend | 20 React pages, 19 PHP files, 27 tests (941 assertions) passing |
-| T-13 | Phase 7: Orders (11 tabs, Edit, Offline, Repeat, Refund), POS, Parcel & Prescriptions | IN_PROGRESS | Backend+Frontend | Delegated to Backend & Frontend agents |
-| T-14 | Phase 8: Finance (Ledger, Withdrawals, Disbursements, Cash) & `TaxModule` | PENDING | Backend+Frontend | Balance invariant & tax engine |
+| T-12 | Phase 6: Catalog, Items, Variations, `TempProduct`, Pharmacy & AI Auto-Fill | COMPLETED | Backend+Frontend | 20 React pages, 19 PHP files, 27 tests passing |
+| T-13 | Phase 7: Orders (11 tabs, Edit, Offline, Repeat, Refund), POS, Parcel & Prescriptions | COMPLETED | Backend+Frontend | 14 React pages, 20 PHP files, 38 tests (1,227 assertions) passing |
+| T-14 | Phase 8: Finance (Ledger, Withdrawals, Disbursements, Cash) & `TaxModule` | IN_PROGRESS | Backend+Frontend | Delegated to Backend & Frontend agents |
 | T-15 | Phase 9: Promotions (Coupons, Flash, BOGO, Bundle, HH, CashBack, Ads, Banners, Reels) | PENDING | Backend+Frontend | Strict precedence resolver |
 | T-16 | Phase 9: CMS, Legal Pages, 15 Reports & System Settings / ERP / Diagnostics | PENDING | Backend+Frontend | Exports + SHA-256 ERP tokens |
 | T-17 | Phase 10: QA Audit, Licensing Grep Gate, Full Test Suite & Git Push | PENDING | QA Reviewer | Mandatory gate before completion |

@@ -2,9 +2,9 @@
 
 **Active Project Path:** `c:\xampp\htdocs\dawood-admin-independent`
 **Original Reference (READ-ONLY):** `c:\xampp\htdocs\Adminv4.3`
-**Current Phase:** Phase 7 — Orders, POS Terminal, Parcel & Prescriptions
-**Active Task ID:** T-13
-**Latest Verified Git Checkpoint:** Phase 6 (`27/27 tests, 941 assertions`)
+**Current Phase:** Phase 8 — Finance, Withdrawals, Disbursements & TaxModule
+**Active Task ID:** T-14
+**Latest Verified Git Checkpoint:** Phase 7 (`38/38 tests, 1,227 assertions`)
 **PHP Runtime:** `c:\xampp\php\php.exe` (PHP 8.5.13)
 **Node/NPM Runtime:** Node v24.14.0 / npm 11.9.0
 
