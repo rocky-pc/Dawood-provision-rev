@@ -29,3 +29,4 @@ Route::get('/otp-resent', [PasswordResetController::class, 'resendOtp'])->name('
 Route::post('/reset-password-submit', [PasswordResetController::class, 'submitNewPassword'])->name('password.reset.submit');
 
 require __DIR__.'/admin.php';
+require __DIR__.'/taxvat.php';

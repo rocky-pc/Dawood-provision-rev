@@ -12,3 +12,4 @@
 | Phase 5 Vendors, Stores, Subscriptions, Customers & Support | `npm run typecheck`, `npm run build`, `php artisan test` | PASS (23/23 tests, 554 assertions) | 2026-12-20 | Suspend latch, cash limit, wallet bonus, ProCustomer, DomPDF invoice |
 | Phase 6 Catalog, Items, Pharmacy & AI Auto-Fill | `npm run typecheck`, `npm run build`, `php artisan test` | PASS (27/27 tests, 941 assertions) | 2026-12-22 | Variation matrix, TempProduct diff, Pharmacy soldOutsideZone, 9 AI endpoints |
 | Phase 7 Orders, POS, Parcel & Prescriptions | `npm run typecheck`, `npm run build`, `php artisan test` | PASS (38/38 tests, 1,227 assertions) | 2026-12-22 | 11 tabs, OrderTransaction splits, OrderEditLog, Refund withholdings, POS, Parcel, Rx |
+| Phase 8 Finance & TaxModule | `npm run typecheck`, `npm run build`, `php artisan test` | PASS (46/46 tests, 1,421 assertions) | 2026-12-22 | Withdrawals, Disbursement invariant, Collect Cash, Pay DM, Tax inclusive/exclusive |
