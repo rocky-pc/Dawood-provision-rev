@@ -1,7 +1,7 @@
 # NEXT_ACTIONS.md
 
-1. Verify `composer create-project` completed and install backend packages (`inertiajs/inertia-laravel`, `tightenco/ziggy`, `gregwar/captcha`, `ezyang/htmlpurifier`, `intervention/image`, `barryvdh/laravel-dompdf`, `maatwebsite/excel` or `rap2hpoutre/fast-excel`).
-2. Install frontend packages (`react`, `react-dom`, `@inertiajs/react`, `@vitejs/plugin-react`, `typescript`, `@types/react`, `@types/react-dom`, `tailwindcss`, `@tailwindcss/vite`, `lucide-react`, `zod`, `ziggy-js`).
-3. Configure `.env.example`, `.env`, `.gitignore`, `tsconfig.json`, `vite.config.ts`, `resources/views/app.blade.php`, `resources/css/app.css`, `resources/js/app.tsx`.
-4. Initialize independent Git repository, link `origin` to `https://github.com/rocky-pc/Dawood-provision-rev.git`, and create initial checkpoint commit.
-5. Delegate Phase 1 Database Schema & Seeders (`T-03` to `T-06`) to `dawood-database-engineer`.
+1. Complete Phase 6 (`T-12`): Catalog, Items, Variations, `TempProduct`, Pharmacy & AI Auto-Fill via `dawood-backend-developer` and `dawood-frontend-developer`, wire `routes/admin_catalog.php`, verify `tsc --noEmit`, `vite build`, and `php artisan test`, and push checkpoint.
+2. Execute Phase 7 (`T-13`): Orders (11 tabs, status state machine, live `OrderEditLog`, offline payments, repeat lock, refunds, A4/80mm invoices), POS Terminal, Parcel & Prescriptions.
+3. Execute Phase 8 (`T-14`): Finance (`OrderTransaction` ledger, Store/DM Withdrawals, Disbursements with balance invariant, Collect Cash, Pay DM Earnings, Withdrawal Methods) & `TaxModule`.
+4. Execute Phase 9 (`T-15`, `T-16`): Promotions, `ReelsModule`, CMS & Legal Pages, 15 Reports + Exports, System Settings, ERP Integration & Diagnostics.
+5. Execute Phase 10 (`T-17`): Full QA audit via `dawood-qa-reviewer`, licensing grep gate, complete PHPUnit/Vite/TS verification, and final Git push.

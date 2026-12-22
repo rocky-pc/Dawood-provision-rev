@@ -1,13 +1,13 @@
 # PROGRESS.md
 
-**Last Updated:** 2026-12-20
-**Current Phase:** Phase 4 — Singapore Zones, Delivery Pricing Engine & Panel-Managed Fleet
+**Last Updated:** 2026-12-22
+**Current Phase:** Phase 7 — Orders, POS Terminal, Parcel & Prescriptions
 
 ## Completed Milestones
-- [x] Phase 0: Workspace bootstrap (`Laravel 12.77`, `Inertia v3`, `React 19`, `TypeScript 5.8`, `Tailwind v4`, `Vite 6`), Git initialized and pushed to `origin/main`.
-- [x] Phase 1: Consolidated 19 migrations (207+ domain tables + framework tables), 188 clean-room Eloquent models, and 8 deterministic seeders (Singapore Zone 2 Potong Pasir 350137, Grocery Store `id=1`, Super Admin & Employee, 9 DM-app specs forced `0`, synthetic demo catalog/orders).
-- [x] Phase 2: Independent Auth (`AdminLoginController`, `PasswordResetController`, `CaptchaController`, `RecaptchaService`, `StrongPassword`), RBAC (`AdminPermissionRegistry`, `AdminMiddleware`, `ModulePermissionMiddleware`, `ZoneScope`, `CustomRoleController`, `EmployeeController`), zero `p_token` cookie, V2 `AdminShell` & shared UI primitives.
-- [x] Phase 3: Dashboards (`ModuleDashboard`, `UsersDashboard`, `DispatchDashboard`, `TransactionsDashboard`) + `Ctrl+K` `SearchRoutingController` — 8 PHPUnit tests (69 assertions) passing, `tsc --noEmit` & `vite build` passing.
+- [x] Phase 0–3: Bootstrap, 215-table consolidated schema + 188 models + 8 seeders, Auth/RBAC (`AdminPermissionRegistry`, `ZoneScope`), V2 `AdminShell`, Dashboards & `Ctrl+K` Global Search.
+- [x] Phase 4: Singapore Zones (Z3 Gate), Areas, ZipCodes, 9-Step `DeliveryChargeService`, `SurgePriceService`, `EtaService`, Vehicles, Panel-Managed Deliverymen.
+- [x] Phase 5: Vendors, Stores (10-tab 360°, `paused_by_vendor`, `VendorCashLimitService`), Subscriptions + DomPDF invoice, Customers, Wallet + Bonuses, Loyalty, ProCustomer, Contacts, Live Chat & Automated Messages.
+- [x] Phase 6: Catalog (`Modules`, `Categories`, `StoreCategories`, `Attributes`, `Units`, `Brands`, `Addons`), Items (Cartesian/food variations, `TempProduct` diff approval, bulk import/export), Pharmacy (`MasterItems`, `Approvals` with `soldOutsideZone`, `StoreItems`, `Stock`, `CommonConditions`, `MedicineForms`), and `Modules/AI` 9 auto-fill endpoints — 27/27 tests (941 assertions) passing.
 
 ## In Progress
-- [ ] Phase 4: Singapore Zones (Z3 Readiness), Areas, ZipCodes, 9-Step `DeliveryChargeService`, ETA, Surge, Free Delivery, Additional Charges, Vehicles, and Panel-Managed Deliverymen.
+- [ ] Phase 7 (`T-13`): Orders (11 tabs, status engine, live `OrderEditLog`, offline payments, repeat lock, refunds, A4/80mm invoices), POS Terminal, Parcel & Prescriptions.
