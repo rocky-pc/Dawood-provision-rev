@@ -27,9 +27,14 @@ class DashboardController extends Controller
     {
         $moduleId = (int) config('module.current_module_id', 1);
         $period = (string) $request->query('period', 'overall');
+        $salesPeriod = $request->query('sales_period') ? (string) $request->query('sales_period') : null;
+        $userPeriod = $request->query('user_period') ? (string) $request->query('user_period') : null;
         $zoneId = $request->query('zone_id') ? (int) $request->query('zone_id') : null;
 
-        return Inertia::render('Dashboard/ModuleDashboard', $this->dashboardService->moduleDashboardData($moduleId, $period, $zoneId));
+        return Inertia::render(
+            'Dashboard/ModuleDashboard',
+            $this->dashboardService->moduleDashboardData($moduleId, $period, $zoneId, $salesPeriod, $userPeriod)
+        );
     }
 
     public function stats(Request $request, string $section): JsonResponse

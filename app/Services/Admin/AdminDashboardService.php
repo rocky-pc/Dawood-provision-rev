@@ -6,6 +6,7 @@ use App\Models\DeliveryMan;
 use App\Models\Item;
 use App\Models\Order;
 use App\Models\OrderTransaction;
+use App\Models\Refund;
 use App\Models\Store;
 use App\Models\User;
 use App\Models\Zone;
@@ -15,30 +16,95 @@ use Illuminate\Support\Facades\DB;
 
 class AdminDashboardService
 {
-    public function moduleDashboardData(int $moduleId, string $period = 'overall', ?int $zoneId = null): array
-    {
+    public function moduleDashboardData(
+        int $moduleId,
+        string $period = 'overall',
+        ?int $zoneId = null,
+        ?string $salesPeriod = null,
+        ?string $userPeriod = null
+    ): array {
         $admin = Auth::guard('admin')->user();
         if ($admin && $admin->zone_id !== null) {
             $zoneId = (int) $admin->zone_id;
         }
 
         $dateRange = $this->resolvePeriodRange($period);
+        $resolvedSalesPeriod = $salesPeriod ?: ($period === 'this_week' ? 'this_week' : ($period === 'this_month' ? 'this_month' : 'this_year'));
+        $resolvedUserPeriod = $userPeriod ?: $period;
 
         $orderStats = $this->computeOrderStats($moduleId, $zoneId, $dateRange);
-        $commissionChart = $this->commissionChart($moduleId, $zoneId, $period === 'this_week' ? 'this_week' : ($period === 'this_month' ? 'this_month' : 'this_year'));
-        $userOverview = $this->userOverview($moduleId, $zoneId);
+        $kpiSummary = $this->computeKpiSummary($moduleId, $zoneId, $dateRange);
+        $commissionChart = $this->commissionChart($moduleId, $zoneId, $resolvedSalesPeriod);
+        $userOverview = $this->userOverview($moduleId, $zoneId, $this->resolvePeriodRange($resolvedUserPeriod));
         $leaderboards = $this->leaderboards($moduleId, $zoneId);
 
         return [
             'orderStats' => $orderStats,
+            'kpiSummary' => $kpiSummary,
             'commissionChart' => $commissionChart,
             'userOverview' => $userOverview,
             'leaderboards' => $leaderboards,
             'zones' => Zone::query()->when($admin?->zone_id, fn ($q, $z) => $q->where('id', $z))->orderBy('name')->get(['id', 'name']),
             'filters' => [
                 'period' => $period,
+                'sales_period' => $resolvedSalesPeriod,
+                'user_period' => $resolvedUserPeriod,
                 'zone_id' => $zoneId,
             ],
+        ];
+    }
+
+    public function computeKpiSummary(int $moduleId, ?int $zoneId, ?array $dateRange): array
+    {
+        $totalItems = Item::query()
+            ->where('module_id', $moduleId)
+            ->when($zoneId, fn ($q, $z) => $q->whereHas('store', fn ($s) => $s->where('zone_id', $z)))
+            ->count();
+        $newItems = Item::query()
+            ->where('module_id', $moduleId)
+            ->when($zoneId, fn ($q, $z) => $q->whereHas('store', fn ($s) => $s->where('zone_id', $z)))
+            ->when($dateRange, fn ($q, $r) => $q->whereBetween('created_at', $r), fn ($q) => $q->where('created_at', '>=', Carbon::now()->subDays(30)))
+            ->count();
+
+        $totalOrders = Order::query()
+            ->currentSeries()
+            ->where('module_id', $moduleId)
+            ->when($zoneId, fn ($q, $z) => $q->where('zone_id', $z))
+            ->count();
+        $newOrders = Order::query()
+            ->currentSeries()
+            ->where('module_id', $moduleId)
+            ->when($zoneId, fn ($q, $z) => $q->where('zone_id', $z))
+            ->when($dateRange, fn ($q, $r) => $q->whereBetween('created_at', $r), fn ($q) => $q->where('created_at', '>=', Carbon::now()->subDays(30)))
+            ->count();
+
+        $totalStores = Store::query()
+            ->where('module_id', $moduleId)
+            ->when($zoneId, fn ($q, $z) => $q->where('zone_id', $z))
+            ->count();
+        $newStores = Store::query()
+            ->where('module_id', $moduleId)
+            ->when($zoneId, fn ($q, $z) => $q->where('zone_id', $z))
+            ->when($dateRange, fn ($q, $r) => $q->whereBetween('created_at', $r), fn ($q) => $q->where('created_at', '>=', Carbon::now()->subDays(30)))
+            ->count();
+
+        $totalCustomers = User::query()
+            ->when($zoneId, fn ($q, $z) => $q->where('zone_id', $z))
+            ->count();
+        $newCustomers = User::query()
+            ->when($zoneId, fn ($q, $z) => $q->where('zone_id', $z))
+            ->when($dateRange, fn ($q, $r) => $q->whereBetween('created_at', $r), fn ($q) => $q->where('created_at', '>=', Carbon::now()->subDays(30)))
+            ->count();
+
+        return [
+            'total_items' => $totalItems,
+            'new_items' => $newItems,
+            'total_orders' => $totalOrders,
+            'new_orders' => $newOrders,
+            'total_stores' => $totalStores,
+            'new_stores' => $newStores,
+            'total_customers' => $totalCustomers,
+            'new_customers' => $newCustomers,
         ];
     }
 
@@ -56,7 +122,8 @@ class AdminDashboardService
                 SUM(CASE WHEN order_status IN ('processing','handover') THEN 1 ELSE 0 END) as preparing_in_rs,
                 SUM(CASE WHEN order_status = 'picked_up' THEN 1 ELSE 0 END) as picked_up,
                 SUM(CASE WHEN order_status = 'delivered' THEN 1 ELSE 0 END) as delivered,
-                SUM(CASE WHEN order_status IN ('canceled','failed') THEN 1 ELSE 0 END) as canceled,
+                SUM(CASE WHEN order_status = 'canceled' THEN 1 ELSE 0 END) as canceled,
+                SUM(CASE WHEN order_status = 'failed' THEN 1 ELSE 0 END) as payment_failed,
                 SUM(CASE WHEN order_status = 'refund_requested' THEN 1 ELSE 0 END) as refund_requested,
                 SUM(CASE WHEN order_status = 'refunded' THEN 1 ELSE 0 END) as refunded,
                 SUM(CASE WHEN order_status = 'pending' THEN 1 ELSE 0 END) as new_orders,
@@ -71,6 +138,7 @@ class AdminDashboardService
             'picked_up' => (int) ($row->picked_up ?? 0),
             'delivered' => (int) ($row->delivered ?? 0),
             'canceled' => (int) ($row->canceled ?? 0),
+            'payment_failed' => (int) ($row->payment_failed ?? 0),
             'refund_requested' => (int) ($row->refund_requested ?? 0),
             'refunded' => (int) ($row->refunded ?? 0),
             'new_orders' => (int) ($row->new_orders ?? 0),
@@ -144,20 +212,23 @@ class AdminDashboardService
         return $rows;
     }
 
-    public function userOverview(int $moduleId, ?int $zoneId): array
+    public function userOverview(int $moduleId, ?int $zoneId, ?array $dateRange = null): array
     {
         $customers = User::query()
             ->when($zoneId, fn ($q, $z) => $q->where('zone_id', $z))
+            ->when($dateRange, fn ($q, $r) => $q->whereBetween('created_at', $r))
             ->count();
 
         $stores = Store::query()
             ->where('module_id', $moduleId)
             ->when($zoneId, fn ($q, $z) => $q->where('zone_id', $z))
+            ->when($dateRange, fn ($q, $r) => $q->whereBetween('created_at', $r))
             ->count();
 
         $deliveryMen = DeliveryMan::query()
             ->where('application_status', 'approved')
             ->when($zoneId, fn ($q, $z) => $q->where('zone_id', $z))
+            ->when($dateRange, fn ($q, $r) => $q->whereBetween('created_at', $r))
             ->count();
 
         return [
@@ -176,12 +247,28 @@ class AdminDashboardService
             ->limit(6)
             ->get(['id', 'name', 'price', 'order_count', 'avg_rating', 'rating_count']);
 
+        $topRatedItems = Item::query()
+            ->where('module_id', $moduleId)
+            ->when($zoneId, fn ($q, $z) => $q->whereHas('store', fn ($s) => $s->where('zone_id', $z)))
+            ->orderByDesc('avg_rating')
+            ->orderByDesc('rating_count')
+            ->limit(6)
+            ->get(['id', 'name', 'price', 'order_count', 'avg_rating', 'rating_count']);
+
         $topStores = Store::query()
             ->where('module_id', $moduleId)
             ->when($zoneId, fn ($q, $z) => $q->where('zone_id', $z))
             ->orderByDesc('order_count')
             ->limit(6)
             ->get(['id', 'name', 'order_count', 'rating']);
+
+        $popularStores = Store::query()
+            ->where('module_id', $moduleId)
+            ->when($zoneId, fn ($q, $z) => $q->where('zone_id', $z))
+            ->orderByDesc('reviews_comments_count')
+            ->orderByDesc('order_count')
+            ->limit(6)
+            ->get(['id', 'name', 'order_count', 'rating', 'reviews_comments_count']);
 
         $topDeliveryMen = DeliveryMan::query()
             ->where('application_status', 'approved')
@@ -203,7 +290,9 @@ class AdminDashboardService
 
         return [
             'top_selling_items' => $topSellingItems,
+            'top_rated_items' => $topRatedItems,
             'top_stores' => $topStores,
+            'popular_stores' => $popularStores,
             'top_delivery_men' => $topDeliveryMen,
             'top_customers' => $topCustomers,
         ];

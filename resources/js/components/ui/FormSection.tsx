@@ -16,10 +16,10 @@ export function FormSection({ title, description, columns = 2, children }: FormS
               : 'grid-cols-1 md:grid-cols-2';
 
     return (
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-            <div className="mb-4 border-b border-slate-100 pb-3">
-                <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
-                {description && <p className="mt-0.5 text-xs text-slate-500">{description}</p>}
+        <section className="mdb-card p-5">
+            <div className="mb-4 border-b border-[#e9ecf1] pb-3">
+                <h3 className="text-[15px] font-semibold text-[#334257]">{title}</h3>
+                {description && <p className="mt-0.5 text-xs text-[#7a879b]">{description}</p>}
             </div>
             <div className={`grid gap-4 ${gridCls}`}>{children}</div>
         </section>

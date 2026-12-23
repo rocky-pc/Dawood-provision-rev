@@ -59,6 +59,25 @@ export interface LanguageOption {
     direction?: 'ltr' | 'rtl';
 }
 
+export interface SidebarCounts {
+    all: number;
+    scheduled: number;
+    pending: number;
+    accepted: number;
+    processing: number;
+    item_on_the_way: number;
+    delivered: number;
+    canceled: number;
+    failed: number;
+    refunded: number;
+    offline_payments: number;
+    refund_requests: number;
+    pending_items: number;
+    pending_stores: number;
+    pending_dm: number;
+    unread_messages: number;
+}
+
 export interface SharedPageProps {
     appName: string;
     auth: {
@@ -69,6 +88,7 @@ export interface SharedPageProps {
     modules: ModuleSummary[];
     languages: LanguageOption[];
     siteDirection: 'ltr' | 'rtl';
+    sidebarCounts?: SidebarCounts;
     flash: {
         success?: string | null;
         error?: string | null;
