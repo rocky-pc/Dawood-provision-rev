@@ -53,4 +53,5 @@ Route::prefix('admin')
         require __DIR__.'/admin_orders.php';
         require __DIR__.'/admin_finance.php';
         require __DIR__.'/admin_marketing.php';
+        require __DIR__.'/admin_reports_settings.php';
     });

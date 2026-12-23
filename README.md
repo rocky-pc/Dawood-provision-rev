@@ -1,58 +1,39 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Dawood Provision — Independent Admin Panel
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Production-ready, vendor-independent Admin Panel for **Dawood Provision Pte Ltd** (137 Potong Pasir Avenue 3, #01-146, Singapore 350137).
 
-## About Laravel
+## Architecture Stack
+- **Backend:** PHP 8.2+ / Laravel 12, Service-Repository domain layer, Eloquent ORM, DomPDF, FastExcel, HTMLPurifier, Gregwar Captcha.
+- **Frontend:** Inertia.js v3, React 19, TypeScript (strict), Vite 6, Tailwind CSS v4, Lucide Icons.
+- **Database:** MySQL 8 (`utf8mb4` + `SPATIAL` zone polygons) with portable SQLite support for isolated automated testing.
+- **Independence & Security:** Zero proprietary product activation, zero purchase-code gates, zero external vendor telemetry, opaque `remember_token` session integrity (no reversible `p_token` cookies), 100% `auth:admin` + `module:*` RBAC enforcement, and `ZoneScope` multi-tenant isolation.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
-
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
-
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
+## Local Setup & Installation
 ```bash
-composer require laravel/boost --dev
+# 1. Install PHP & Node dependencies
+composer install
+npm install
 
-php artisan boost:install
+# 2. Configure environment
+cp .env.example .env
+php artisan key:generate
+# Set DB_CONNECTION=mysql (or sqlite for local dev) and DB_* credentials in .env
+
+# 3. Migrate & seed Singapore baseline (Zone 2 Potong Pasir 350137, Grocery Store, Super Admin)
+php artisan migrate --seed
+
+# 4. Build frontend assets
+npm run build
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+## Default Seeded Accounts (Development / Testing Only)
+Change credentials immediately before any production deployment:
+- **Super Admin (`/login/admin`):** `admin@dawoodprovision.com` / `Admin@12345`
+- **Zone-2 Admin Employee (`/login/admin-employee`):** `employee@dawoodprovision.com` / `Employee@12345`
 
-## Contributing
-
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Verification & Testing
+```bash
+npm run typecheck
+npm run build
+php artisan test
+```
