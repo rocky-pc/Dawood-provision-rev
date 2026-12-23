@@ -14,7 +14,7 @@ class FileStorage
     public const MAX_DEFAULT_BYTES = 2 * 1024 * 1024;
     public const MAX_MEDIA_BYTES = 20 * 1024 * 1024;
 
-    public const IMAGE_EXTENSIONS = ['jpeg', 'jpg', 'png', 'gif', 'webp'];
+    public const IMAGE_EXTENSIONS = ['jpeg', 'jpg', 'png', 'gif', 'webp', 'ico'];
     public const VIDEO_EXTENSIONS = ['mp4', 'webm', 'ogg', 'mov', '3gp', 'mkv'];
     public const DOC_EXTENSIONS = ['pdf', 'doc', 'docx', 'xlsx', 'csv'];
 
@@ -77,5 +77,30 @@ class FileStorage
     public static function disk(): string
     {
         return config('filesystems.default', 'public') === 's3' ? 's3' : 'public';
+    }
+
+    public static function url(string $directory, ?string $filename, ?string $fallback = null): ?string
+    {
+        $filename = trim((string) $filename);
+        if ($filename === '') {
+            return $fallback;
+        }
+
+        if (str_starts_with($filename, 'http://') || str_starts_with($filename, 'https://') || str_starts_with($filename, '/')) {
+            return $filename;
+        }
+
+        $dir = trim($directory, '/');
+        $cleanName = ltrim($filename, '/');
+        $path = $dir !== '' && ! str_starts_with($cleanName, $dir.'/')
+            ? "{$dir}/{$cleanName}"
+            : $cleanName;
+
+        $disk = self::disk();
+        if ($disk === 'public') {
+            return '/storage/'.$path;
+        }
+
+        return Storage::disk($disk)->url($path);
     }
 }

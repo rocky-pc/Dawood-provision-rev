@@ -226,7 +226,7 @@ class BusinessSettingsController extends Controller
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'logo' => ['nullable', 'image', 'max:2048'],
-            'icon' => ['nullable', 'image', 'max:2048'],
+            'icon' => ['nullable', 'file', 'mimes:jpeg,jpg,png,gif,webp,ico', 'max:2048'],
         ]);
 
         foreach (self::BUSINESS_KEYS as $key) {

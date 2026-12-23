@@ -554,6 +554,27 @@ class ReportsCmsSettingsErpTest extends TestCase
             ->withSession($this->adminSession)
             ->deleteJson("/admin/business-settings/offline-payment/delete/{$opId}")
             ->assertStatus(200);
+
+        // Logo & Favicon upload + Business Setup reload renders cleanly with FileStorage::url()
+        Storage::fake('public');
+        $this->actingAs($this->superAdmin, 'admin')
+            ->withSession($this->adminSession)
+            ->post('/admin/business-settings/business-setup', [
+                'business_name' => 'Dawood Provision Pte Ltd',
+                'logo' => UploadedFile::fake()->image('logo.png', 300, 100),
+                'icon' => UploadedFile::fake()->image('favicon.png', 64, 64),
+            ])
+            ->assertStatus(302);
+
+        $this->assertNotEmpty(BusinessSetting::getValue('logo'));
+        $this->assertNotEmpty(BusinessSetting::getValue('icon'));
+
+        $this->actingAs($this->superAdmin, 'admin')
+            ->withSession($this->adminSession)
+            ->get('/admin/business-settings/business-setup')
+            ->assertStatus(200)
+            ->assertSee('Settings\/Business')
+            ->assertSee('\/storage\/business\/');
     }
 
     public function test_system_config_languages_login_email_notifications_third_party_and_9_diagnostics(): void
