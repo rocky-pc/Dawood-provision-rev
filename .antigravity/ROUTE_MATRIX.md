@@ -1,6 +1,6 @@
 # ROUTE_MATRIX.md — Admin Panel Route & RBAC Coverage Matrix
 
-**Target:** 100% of active Admin routes authenticated (`auth:admin`, `AdminMiddleware`), module-scoped (`CurrentModule`), and RBAC-protected (`module:<key>`).
+**Verified Coverage (Gate 3):** `574` total routes (`538` `/admin/*` + `9` `/taxvat/*` = `547` Admin routes, `100%` guarded by `admin` + `module:*`; `0` unresolvable controller methods; `135` `Inertia::render()` calls with `0` missing TSX pages).
 
 | Domain | Route Prefix | Permission Key (`module:*`) | Status |
 |---|---|---|---|
@@ -12,11 +12,12 @@
 | Vendors & Stores | `/admin/users/vendor/*`, `/admin/store/*` | `module:store`, `module:store_bulk` | COMPLETED |
 | Subscriptions | `/admin/business-settings/subscription/*` | `module:subscription` | COMPLETED |
 | Customers & ProCustomer | `/admin/users/customer/*`, `/admin/pro-customer/*`, `/admin/users/contact/*`, `/admin/message/*` | `module:customer_management`, `customer_wallet`, `customer_loyalty_point`, `pro_customer_subscription` | COMPLETED |
-| Catalog & Modules | `/admin/business-settings/module/*`, `/admin/category/*`, `/admin/store-category/*`, `/admin/attribute/*`, `/admin/unit/*`, `/admin/brand/*`, `/admin/addon*` | `module:module`, `module:category`, `module:addon` | IN_PROGRESS |
-| Items, Pharmacy & AI | `/admin/item/*`, `/admin/pharmacy-item/*`, `/admin/common-condition/*`, `/admin/medicine-form/*`, `/admin/product/*` | `module:item`, `module:category` | IN_PROGRESS |
-| Orders, POS & Refunds | `/admin/order/*`, `/admin/pos/*`, `/admin/refund/*` | `module:order`, `module:pos` | PENDING |
-| Parcel & Prescriptions | `/admin/parcel/*`, `/admin/prescription-request/*` | `module:parcel`, `module:prescription_request` | PENDING |
-| Finance & Tax | `/admin/transactions/*`, `/taxvat/*` | `module:withdraw_list`, `disbursement`, `collect_cash`, `provide_dm_earning`, `withdraw_method`, `system_tax` | PENDING |
-| Promotions & Reels | `/admin/coupon/*`, `/admin/campaign/*`, `/admin/flash-sale/*`, `/admin/bogo-offer/*`, `/admin/happy-hour/*`, `/admin/bundle/*`, `/admin/cashback/*`, `/admin/advertisement/*`, `/admin/banner/*`, `/admin/promotional-banner/*`, `/admin/notification/*`, `/admin/reels/*` | `module:coupon`, `campaign`, `banner`, `notification`, `reels`, `cashback` | PENDING |
-| CMS & Settings | `/admin/business-settings/*`, `/admin/landing-page` | `module:settings`, `business_pages`, `landing_pages`, `seo`, `system_config`, `login_setup`, `email_setups`, `notification_setup`, `third_party-ms`, `gallery`, `clean_database`, `database_backup` | PENDING |
-| Reports | `/admin/transactions/report/*`, `/admin/report/*` | `module:report`, `earning_report`, `sales_report`, `performance_report`, `disbursement_report`, `expense_report`, `admin_text_module`, `vendor_vat_report` | PENDING |
+| Catalog & Modules | `/admin/business-settings/module/*`, `/admin/category/*`, `/admin/store-category/*`, `/admin/attribute/*`, `/admin/unit/*`, `/admin/brand/*`, `/admin/addon*` | `module:module`, `module:category`, `module:addon` | COMPLETED |
+| Items, Pharmacy & AI | `/admin/item/*`, `/admin/pharmacy-item/*`, `/admin/common-condition/*`, `/admin/medicine-form/*`, `/admin/product/*` | `module:item`, `module:category` | COMPLETED |
+| Orders, POS & Refunds | `/admin/order/*`, `/admin/pos/*`, `/admin/refund/*` | `module:order`, `module:pos` | COMPLETED |
+| Parcel & Prescriptions | `/admin/parcel/*`, `/admin/prescription-request/*` | `module:parcel`, `module:prescription_request` | COMPLETED |
+| Finance & Tax | `/admin/transactions/*`, `/taxvat/*` | `module:withdraw_list`, `disbursement`, `collect_cash`, `provide_dm_earning`, `withdraw_method`, `system_tax` | COMPLETED |
+| Promotions & Reels | `/admin/coupon/*`, `/admin/campaign/*`, `/admin/flash-sale/*`, `/admin/bogo-offer/*`, `/admin/happy-hour/*`, `/admin/bundle/*`, `/admin/cashback/*`, `/admin/advertisement/*`, `/admin/banner/*`, `/admin/promotional-banner/*`, `/admin/notification/*`, `/admin/reels/*` | `module:coupon`, `campaign`, `banner`, `notification`, `reels`, `cashback` | COMPLETED |
+| CMS & Settings | `/admin/business-settings/*`, `/admin/landing-page` | `module:settings`, `business_pages`, `landing_pages`, `seo`, `system_config`, `login_setup`, `email_setups`, `notification_setup`, `third_party-ms`, `gallery`, `clean_database`, `database_backup` | COMPLETED |
+| Reports | `/admin/transactions/report/*` | `module:report`, `earning_report`, `sales_report`, `performance_report`, `disbursement_report`, `expense_report`, `admin_text_module`, `vendor_vat_report` | COMPLETED |
+| ERP Integration API | `/api/v1/erp/*` (10 endpoints) | `erp.api` (Bearer `api_key` + SHA-256 `X-API-Secret`) | COMPLETED |

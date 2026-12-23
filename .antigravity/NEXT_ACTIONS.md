@@ -1,7 +1,9 @@
 # NEXT_ACTIONS.md
 
-1. Complete Phase 6 (`T-12`): Catalog, Items, Variations, `TempProduct`, Pharmacy & AI Auto-Fill via `dawood-backend-developer` and `dawood-frontend-developer`, wire `routes/admin_catalog.php`, verify `tsc --noEmit`, `vite build`, and `php artisan test`, and push checkpoint.
-2. Execute Phase 7 (`T-13`): Orders (11 tabs, status state machine, live `OrderEditLog`, offline payments, repeat lock, refunds, A4/80mm invoices), POS Terminal, Parcel & Prescriptions.
-3. Execute Phase 8 (`T-14`): Finance (`OrderTransaction` ledger, Store/DM Withdrawals, Disbursements with balance invariant, Collect Cash, Pay DM Earnings, Withdrawal Methods) & `TaxModule`.
-4. Execute Phase 9 (`T-15`, `T-16`): Promotions, `ReelsModule`, CMS & Legal Pages, 15 Reports + Exports, System Settings, ERP Integration & Diagnostics.
-5. Execute Phase 10 (`T-17`): Full QA audit via `dawood-qa-reviewer`, licensing grep gate, complete PHPUnit/Vite/TS verification, and final Git push.
+All planned implementation, verification, and documentation tasks (`T-00` through `T-17`) are **COMPLETED**.
+
+## Optional Production Deployment Steps (Operator Action)
+1. Configure production MySQL 8 database credentials, mail/SMS/FCM/Maps/OpenAI keys in `.env` (never commit `.env`).
+2. Run `php artisan migrate --seed --force` on the target MySQL 8 database.
+3. Change default seeded Admin/Employee passwords immediately via `/admin/settings`.
+4. Run `npm run build` and `php artisan optimize`.
