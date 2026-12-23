@@ -2,9 +2,9 @@
 
 **Active Project Path:** `c:\xampp\htdocs\dawood-admin-independent`
 **Original Reference (READ-ONLY):** `c:\xampp\htdocs\Adminv4.3`
-**Current Phase:** Phase 9A — Promotions, Marketing, Reels & Advertisements (`T-15`)
-**Active Task ID:** T-15
-**Latest Verified Git Checkpoint:** Phase 8 (`46/46 tests, 1,421 assertions`)
+**Current Phase:** Phase 9B — CMS, Legal Pages, 15 Active Reports & System Settings / ERP / Diagnostics (`T-16`)
+**Active Task ID:** T-16
+**Latest Verified Git Checkpoint:** Phase 9A (`53/53 tests, 1,770 assertions`)
 **PHP Runtime:** `c:\xampp\php\php.exe` (PHP 8.5.13)
 **Node/NPM Runtime:** Node v24.14.0 / npm 11.9.0
 

@@ -18,7 +18,7 @@ Status Legend: `PENDING` | `IN_PROGRESS` | `IMPLEMENTED` | `TESTED` | `COMPLETED
 | T-11 | Phase 5: Vendors, Stores, Subscriptions, Customers, Wallet, Loyalty, ProCustomer, Chat | COMPLETED | Backend+Frontend | 24 React pages, 18 PHP files, 23 tests passing |
 | T-12 | Phase 6: Catalog, Items, Variations, `TempProduct`, Pharmacy & AI Auto-Fill | COMPLETED | Backend+Frontend | 20 React pages, 19 PHP files, 27 tests passing |
 | T-13 | Phase 7: Orders (11 tabs, Edit, Offline, Repeat, Refund), POS, Parcel & Prescriptions | COMPLETED | Backend+Frontend | 14 React pages, 20 PHP files, 38 tests passing |
-| T-14 | Phase 8: Finance (Ledger, Withdrawals, Disbursements, Cash) & `TaxModule` | COMPLETED | Backend+Frontend | 12 React pages, 17 PHP files, 46 tests (1,421 assertions) passing |
-| T-15 | Phase 9A: Promotions (Coupons, Flash, BOGO, Bundle, HH, CashBack, Ads, Banners, Reels) | IN_PROGRESS | Backend+Frontend | Delegated to Backend & Frontend agents |
-| T-16 | Phase 9B: CMS, Legal Pages, 15 Reports & System Settings / ERP / Diagnostics | PENDING | Backend+Frontend | Exports + SHA-256 ERP tokens |
+| T-14 | Phase 8: Finance (Ledger, Withdrawals, Disbursements, Cash) & `TaxModule` | COMPLETED | Backend+Frontend | 12 React pages, 17 PHP files, 46 tests passing |
+| T-15 | Phase 9A: Promotions (Coupons, Flash, BOGO, Bundle, HH, CashBack, Ads, Banners, Reels) | COMPLETED | Backend+Frontend | 14 React pages, 17 PHP files, 53 tests (1,770 assertions) passing |
+| T-16 | Phase 9B: CMS, Legal Pages, 15 Reports & System Settings / ERP / Diagnostics | IN_PROGRESS | Backend+Frontend | Delegated to Backend & Frontend agents |
 | T-17 | Phase 10: QA Audit, Licensing Grep Gate, Full Test Suite & Git Push | PENDING | QA Reviewer | Mandatory gate before completion |
