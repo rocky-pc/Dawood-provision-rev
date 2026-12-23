@@ -1342,6 +1342,10 @@ class BusinessSettingsController extends Controller
             'automatedMessages' => AutomatedMessage::query()->orderByDesc('id')->get(),
             'priorityValues' => $priorityValues,
             'disabledDmAppKeys' => self::DISABLED_DM_APP_KEYS,
+            'mapConfig' => [
+                'map_api_key' => trim((string) BusinessSetting::getValue('map_api_key', '')),
+                'map_id' => trim((string) BusinessSetting::getValue('map_id', '')),
+            ],
         ]);
     }
 

@@ -1,10 +1,85 @@
 import { Compass, LocateFixed, Maximize2, Minimize2, Minus, Plus, Search } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 interface LocationMapPickerProps {
     latitude: string;
     longitude: string;
+    mapApiKey?: string;
+    mapId?: string;
     onChange: (lat: string, lng: string, label?: string) => void;
+}
+
+interface GoogleMapsLatLng {
+    lat: () => number;
+    lng: () => number;
+}
+
+interface GoogleMapsGeocoderResult {
+    formatted_address?: string;
+    geometry?: {
+        location?: GoogleMapsLatLng;
+    };
+}
+
+interface GoogleMapsPlaceResult {
+    name?: string;
+    formatted_address?: string;
+    geometry?: {
+        location?: GoogleMapsLatLng;
+        viewport?: unknown;
+    };
+}
+
+interface GoogleMapsMapInstance {
+    panTo: (pos: { lat: number; lng: number } | GoogleMapsLatLng) => void;
+    fitBounds: (bounds: unknown) => void;
+    setCenter: (pos: { lat: number; lng: number } | GoogleMapsLatLng) => void;
+    setZoom: (zoom: number) => void;
+    getBounds: () => unknown;
+    addListener: (event: string, cb: (...args: unknown[]) => void) => { remove: () => void };
+    controls: Record<number, { push: (el: HTMLElement) => void }>;
+}
+
+interface GoogleMapsMarkerInstance {
+    setPosition: (pos: { lat: number; lng: number } | GoogleMapsLatLng) => void;
+    setMap: (map: GoogleMapsMapInstance | null) => void;
+    getPosition: () => GoogleMapsLatLng | null;
+    addListener: (event: string, cb: () => void) => { remove: () => void };
+}
+
+interface GoogleMapsSearchBoxInstance {
+    setBounds: (bounds: unknown) => void;
+    getPlaces: () => GoogleMapsPlaceResult[] | undefined;
+    addListener: (event: string, cb: () => void) => { remove: () => void };
+}
+
+interface GoogleMapsApi {
+    maps: {
+        Map: new (el: HTMLElement, opts: Record<string, unknown>) => GoogleMapsMapInstance;
+        Marker: new (opts: Record<string, unknown>) => GoogleMapsMarkerInstance;
+        Geocoder: new () => {
+            geocode: (
+                req: { location?: { lat: number; lng: number }; address?: string },
+                cb: (results: GoogleMapsGeocoderResult[] | null, status: string) => void,
+            ) => void;
+        };
+        ControlPosition: {
+            TOP_LEFT: number;
+            TOP_CENTER: number;
+        };
+        places?: {
+            SearchBox?: new (input: HTMLInputElement) => GoogleMapsSearchBoxInstance;
+        };
+    };
+}
+
+declare global {
+    interface Window {
+        google?: GoogleMapsApi;
+        gm_authFailure?: () => void;
+        __dawoodGoogleMapsPromise?: Promise<GoogleMapsApi>;
+        __dawoodGoogleMapsKey?: string;
+    }
 }
 
 const SINGAPORE_PRESETS: Array<{ name: string; lat: number; lng: number }> = [
@@ -15,6 +90,51 @@ const SINGAPORE_PRESETS: Array<{ name: string; lat: number; lng: number }> = [
     { name: 'Tampines Mall', lat: 1.3525, lng: 103.9447 },
     { name: 'Jurong East', lat: 1.3329, lng: 103.7436 },
 ];
+
+function loadGoogleMapsScript(apiKey: string): Promise<GoogleMapsApi> {
+    if (typeof window === 'undefined') {
+        return Promise.reject(new Error('Window unavailable'));
+    }
+
+    if (window.google?.maps?.Map && window.__dawoodGoogleMapsKey === apiKey) {
+        return Promise.resolve(window.google);
+    }
+
+    if (window.__dawoodGoogleMapsPromise && window.__dawoodGoogleMapsKey === apiKey) {
+        return window.__dawoodGoogleMapsPromise;
+    }
+
+    window.__dawoodGoogleMapsKey = apiKey;
+    window.__dawoodGoogleMapsPromise = new Promise<GoogleMapsApi>((resolve, reject) => {
+        const existingScript = document.querySelector<HTMLScriptElement>('script[data-dawood-gmaps="1"]');
+        if (existingScript) {
+            existingScript.remove();
+        }
+
+        const prevAuthFailure = window.gm_authFailure;
+        window.gm_authFailure = () => {
+            if (typeof prevAuthFailure === 'function') prevAuthFailure();
+            reject(new Error('Google Maps authentication failed'));
+        };
+
+        const script = document.createElement('script');
+        script.dataset.dawoodGmaps = '1';
+        script.async = true;
+        script.defer = true;
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places&v=weekly`;
+        script.onload = () => {
+            if (window.google?.maps?.Map) {
+                resolve(window.google);
+            } else {
+                reject(new Error('Google Maps SDK failed to initialize'));
+            }
+        };
+        script.onerror = () => reject(new Error('Unable to load Google Maps JS API'));
+        document.head.appendChild(script);
+    });
+
+    return window.__dawoodGoogleMapsPromise;
+}
 
 function latLngToTile(lat: number, lng: number, zoom: number) {
     const n = 2 ** zoom;
@@ -32,18 +152,196 @@ function tileToLatLng(xFloat: number, yFloat: number, zoom: number) {
     return { lat, lng };
 }
 
-export function LocationMapPicker({ latitude, longitude, onChange }: LocationMapPickerProps) {
+export function LocationMapPicker({
+    latitude,
+    longitude,
+    mapApiKey = '',
+    onChange,
+}: LocationMapPickerProps) {
+    const trimmedKey = mapApiKey.trim();
     const latNum = Number.isFinite(parseFloat(latitude)) ? parseFloat(latitude) : 1.3318;
     const lngNum = Number.isFinite(parseFloat(longitude)) ? parseFloat(longitude) : 103.8673;
 
+    const [googleReady, setGoogleReady] = useState(false);
+    const [googleFailed, setGoogleFailed] = useState(false);
+
+    // Fallback OSM state
     const [zoom, setZoom] = useState(14);
     const [layer, setLayer] = useState<'map' | 'satellite'>('map');
     const [searchQuery, setSearchQuery] = useState('');
     const [searching, setSearching] = useState(false);
     const [expanded, setExpanded] = useState(false);
     const [tileErrorCount, setTileErrorCount] = useState(0);
-    const containerRef = useRef<HTMLDivElement>(null);
 
+    const containerRef = useRef<HTMLDivElement>(null);
+    const gmapContainerRef = useRef<HTMLDivElement>(null);
+    const gmapRef = useRef<GoogleMapsMapInstance | null>(null);
+    const markerRef = useRef<GoogleMapsMarkerInstance | null>(null);
+    const onChangeRef = useRef(onChange);
+    onChangeRef.current = onChange;
+
+    const useGoogleMaps = trimmedKey !== '' && !googleFailed;
+
+    // Initialize Real Google Maps JS API (matching Adminv4.3 GMaps behavior)
+    useEffect(() => {
+        if (!useGoogleMaps || !gmapContainerRef.current) {
+            setGoogleReady(false);
+            return;
+        }
+
+        let cancelled = false;
+        let clickListener: { remove: () => void } | null = null;
+        let dragListener: { remove: () => void } | null = null;
+        let boundsListener: { remove: () => void } | null = null;
+        let placesListener: { remove: () => void } | null = null;
+        let createdInputEl: HTMLInputElement | null = null;
+
+        loadGoogleMapsScript(trimmedKey)
+            .then((gmaps) => {
+                if (cancelled || !gmapContainerRef.current) return;
+
+                const center = { lat: latNum, lng: lngNum };
+                const map = new gmaps.maps.Map(gmapContainerRef.current, {
+                    center,
+                    zoom: 13,
+                    mapTypeId: 'roadmap',
+                    mapTypeControl: true,
+                    streetViewControl: true,
+                    fullscreenControl: true,
+                    zoomControl: true,
+                });
+
+                const marker = new gmaps.maps.Marker({
+                    map,
+                    position: center,
+                    draggable: true,
+                });
+
+                const geocoder = new gmaps.maps.Geocoder();
+
+                const reverseGeocode = (pos: { lat: number; lng: number }) => {
+                    onChangeRef.current(String(pos.lat), String(pos.lng));
+                    geocoder.geocode({ location: pos }, (results, status) => {
+                        if (status === 'OK' && results && results.length > 0) {
+                            const formatted = results[0]?.formatted_address || results[1]?.formatted_address;
+                            if (formatted) {
+                                onChangeRef.current(String(pos.lat), String(pos.lng), formatted);
+                            }
+                        }
+                    });
+                };
+
+                clickListener = map.addListener('click', (event: unknown) => {
+                    const ev = event as { latLng?: GoogleMapsLatLng };
+                    if (!ev?.latLng) return;
+                    const pos = { lat: ev.latLng.lat(), lng: ev.latLng.lng() };
+                    marker.setPosition(pos);
+                    map.panTo(pos);
+                    reverseGeocode(pos);
+                });
+
+                dragListener = marker.addListener('dragend', () => {
+                    const p = marker.getPosition();
+                    if (!p) return;
+                    const pos = { lat: p.lat(), lng: p.lng() };
+                    map.panTo(pos);
+                    reverseGeocode(pos);
+                });
+
+                const inputEl = document.createElement('input');
+                createdInputEl = inputEl;
+                inputEl.id = 'pac-input';
+                inputEl.type = 'text';
+                inputEl.placeholder = 'Search here..';
+                inputEl.className =
+                    'mt-2.5 ml-2 h-[38px] w-[210px] max-w-[45vw] rounded-[4px] border border-[#dce3ea] bg-white px-3 text-[13px] text-[#334257] shadow-md placeholder:text-[#7a879b] focus:border-[#107980] focus:outline-none';
+                inputEl.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const val = inputEl.value.trim();
+                        if (val !== '') {
+                            runGoogleFallbackGeocode(val);
+                        }
+                    }
+                });
+
+                map.controls[gmaps.maps.ControlPosition.TOP_LEFT].push(inputEl);
+
+                if (gmaps.maps.places?.SearchBox) {
+                    const searchBox = new gmaps.maps.places.SearchBox(inputEl);
+                    boundsListener = map.addListener('bounds_changed', () => {
+                        searchBox.setBounds(map.getBounds());
+                    });
+                    placesListener = searchBox.addListener('places_changed', () => {
+                        const places = searchBox.getPlaces();
+                        if (!places || places.length === 0) return;
+                        const place = places[0];
+                        const loc = place?.geometry?.location;
+                        if (!loc) return;
+                        const pos = { lat: loc.lat(), lng: loc.lng() };
+                        marker.setPosition(pos);
+                        if (place.geometry?.viewport) {
+                            map.fitBounds(place.geometry.viewport);
+                        } else {
+                            map.setCenter(pos);
+                            map.setZoom(16);
+                        }
+                        onChangeRef.current(
+                            String(pos.lat),
+                            String(pos.lng),
+                            place.formatted_address || place.name,
+                        );
+                    });
+                }
+
+                gmapRef.current = map;
+                markerRef.current = marker;
+                setGoogleReady(true);
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setGoogleFailed(true);
+                    setGoogleReady(false);
+                }
+            });
+
+        return () => {
+            cancelled = true;
+            clickListener?.remove();
+            dragListener?.remove();
+            boundsListener?.remove();
+            placesListener?.remove();
+            createdInputEl?.remove();
+            gmapRef.current = null;
+            markerRef.current = null;
+        };
+    }, [useGoogleMaps, trimmedKey]);
+
+    // Keep Google Maps pin synced if lat/lng inputs are edited manually
+    useEffect(() => {
+        if (!googleReady || !gmapRef.current || !markerRef.current) return;
+        const pos = { lat: latNum, lng: lngNum };
+        markerRef.current.setPosition(pos);
+        gmapRef.current.panTo(pos);
+    }, [googleReady, latNum, lngNum]);
+
+    const runGoogleFallbackGeocode = (query: string) => {
+        const gmaps = window.google;
+        if (!gmaps?.maps?.Geocoder || !gmapRef.current || !markerRef.current) return;
+        const geocoder = new gmaps.maps.Geocoder();
+        geocoder.geocode({ address: query }, (results, status) => {
+            if (status === 'OK' && results && results[0]?.geometry?.location) {
+                const loc = results[0].geometry.location;
+                const pos = { lat: loc.lat(), lng: loc.lng() };
+                markerRef.current?.setPosition(pos);
+                gmapRef.current?.setCenter(pos);
+                gmapRef.current?.setZoom(16);
+                onChangeRef.current(String(pos.lat), String(pos.lng), results[0].formatted_address);
+            }
+        });
+    };
+
+    // Fallback OSM tiles calculation
     const { centerX, centerY, tiles } = useMemo(() => {
         const { xFloat, yFloat } = latLngToTile(latNum, lngNum, zoom);
         const baseTileX = Math.floor(xFloat);
@@ -67,7 +365,7 @@ export function LocationMapPicker({ latitude, longitude, onChange }: LocationMap
         return { centerX: fracX, centerY: fracY, tiles: tileList };
     }, [latNum, lngNum, zoom, layer]);
 
-    const handleMapClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const handleOsmMapClick = (e: React.MouseEvent<HTMLDivElement>) => {
         const rect = containerRef.current?.getBoundingClientRect();
         if (!rect) return;
         const offsetPxX = e.clientX - (rect.left + rect.width / 2);
@@ -77,7 +375,7 @@ export function LocationMapPicker({ latitude, longitude, onChange }: LocationMap
         onChange(next.lat.toFixed(6), next.lng.toFixed(6));
     };
 
-    const runSearch = async () => {
+    const runOsmSearch = async () => {
         const q = searchQuery.trim().toLowerCase();
         if (!q) return;
 
@@ -107,20 +405,49 @@ export function LocationMapPicker({ latitude, longitude, onChange }: LocationMap
         }
     };
 
+    if (useGoogleMaps) {
+        return (
+            <div className="relative h-[285px] w-full overflow-hidden rounded-[10px] border border-[#dce3ea] bg-[#eef4f3]">
+                {/* Google Maps Canvas */}
+                <div ref={gmapContainerRef} id="location_map_canvas" className="h-full w-full" />
+
+                {/* Floating Bottom-Center Latitude | Longitude Pill (matching Adminv4.3) */}
+                <div className="pointer-events-auto absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-[6px] border border-[#dce3ea] bg-white px-2 py-1 shadow-md">
+                    <input
+                        type="text"
+                        id="latitude"
+                        value={latitude}
+                        onChange={(e) => onChange(e.target.value, longitude)}
+                        aria-label="Latitude"
+                        className="w-[125px] border-0 bg-transparent p-0 text-center text-xs font-medium text-[#334257] tabular-nums focus:outline-none"
+                    />
+                    <span className="h-3.5 w-px bg-[#dce3ea]" />
+                    <input
+                        type="text"
+                        id="longitude"
+                        value={longitude}
+                        onChange={(e) => onChange(latitude, e.target.value)}
+                        aria-label="Longitude"
+                        className="w-[125px] border-0 bg-transparent p-0 text-center text-xs font-medium text-[#334257] tabular-nums focus:outline-none"
+                    />
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div
             className={`relative overflow-hidden rounded-[10px] border border-[#dce3ea] bg-[#eef4f3] select-none ${
                 expanded ? 'fixed inset-6 z-50 h-[calc(100vh-48px)] shadow-2xl' : 'h-[285px] w-full'
             }`}
         >
-            {/* Interactive Tile Surface */}
+            {/* Interactive Tile Surface (Fallback when Google Maps key is missing/unavailable) */}
             <div
                 ref={containerRef}
-                onClick={handleMapClick}
+                onClick={handleOsmMapClick}
                 title="Click anywhere on map to move business pin"
                 className="relative h-full w-full cursor-crosshair overflow-hidden"
             >
-                {/* Fallback Subtle Grid when tiles are loading/offline */}
                 <div
                     className="absolute inset-0 opacity-35"
                     style={{
@@ -196,10 +523,10 @@ export function LocationMapPicker({ latitude, longitude, onChange }: LocationMap
                         onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                                 e.preventDefault();
-                                void runSearch();
+                                void runOsmSearch();
                             }
                         }}
-                        placeholder={searching ? 'Searching...' : 'Search here.'}
+                        placeholder={searching ? 'Searching...' : 'Search here..'}
                         className="w-full border-0 bg-transparent p-0 text-xs text-[#334257] placeholder:text-[#7a879b] focus:outline-none"
                     />
                 </div>
@@ -245,14 +572,14 @@ export function LocationMapPicker({ latitude, longitude, onChange }: LocationMap
                 </button>
             </div>
 
-            {/* Bottom Floating Latitude / Longitude Coordinate Pill */}
-            <div className="absolute bottom-2.5 left-3 z-20 flex items-center gap-1 rounded-[8px] border border-[#dce3ea] bg-white px-2.5 py-1 shadow-sm">
+            {/* Bottom Center Floating Latitude / Longitude Coordinate Pill */}
+            <div className="absolute bottom-2 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-[6px] border border-[#dce3ea] bg-white px-2 py-1 shadow-md">
                 <input
                     type="text"
                     value={latitude}
                     onChange={(e) => onChange(e.target.value, longitude)}
                     aria-label="Latitude"
-                    className="w-[94px] border-0 bg-transparent p-0 text-center text-xs font-medium text-[#334257] tabular-nums focus:outline-none"
+                    className="w-[105px] border-0 bg-transparent p-0 text-center text-xs font-medium text-[#334257] tabular-nums focus:outline-none"
                 />
                 <span className="h-3.5 w-px bg-[#dce3ea]" />
                 <input
@@ -260,7 +587,7 @@ export function LocationMapPicker({ latitude, longitude, onChange }: LocationMap
                     value={longitude}
                     onChange={(e) => onChange(latitude, e.target.value)}
                     aria-label="Longitude"
-                    className="w-[94px] border-0 bg-transparent p-0 text-center text-xs font-medium text-[#334257] tabular-nums focus:outline-none"
+                    className="w-[105px] border-0 bg-transparent p-0 text-center text-xs font-medium text-[#334257] tabular-nums focus:outline-none"
                 />
             </div>
         </div>

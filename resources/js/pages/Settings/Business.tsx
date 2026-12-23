@@ -109,6 +109,10 @@ interface BusinessSettingsProps {
     refundReasons?: RefundReasonRow[];
     automatedMessages?: AutomatedMessageRow[];
     priorityValues?: Record<string, string>;
+    mapConfig?: {
+        map_api_key?: string;
+        map_id?: string;
+    };
 }
 
 const COUNTRY_OPTIONS: Array<{ code: string; name: string }> = [
@@ -285,6 +289,7 @@ export default function Business({
     refundReasons = [],
     automatedMessages = [],
     priorityValues = {},
+    mapConfig = {},
 }: BusinessSettingsProps) {
     const page = usePage<SharedPageProps>();
     const toast = useToast();
@@ -989,6 +994,8 @@ export default function Business({
                                 <LocationMapPicker
                                     latitude={latitude}
                                     longitude={longitude}
+                                    mapApiKey={mapConfig.map_api_key ?? ''}
+                                    mapId={mapConfig.map_id ?? ''}
                                     onChange={(lat, lng, label) => {
                                         setLatitude(lat);
                                         setLongitude(lng);
