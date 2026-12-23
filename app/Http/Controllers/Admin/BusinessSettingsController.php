@@ -20,6 +20,7 @@ use App\Support\FileStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -252,6 +253,16 @@ class BusinessSettingsController extends Controller
         if ($request->hasFile('icon')) {
             $old = BusinessSetting::getValue('icon');
             BusinessSetting::setValue('icon', FileStorage::uploadImage('business', $request->file('icon'), is_string($old) ? $old : null));
+        }
+
+        if ($request->hasAny(['map_api_key', 'map_api_key_server', 'map_id'])) {
+            $this->persistMapConfig($request);
+        }
+        if ($request->hasAny(['local_storage', '3rd_party_storage', 's3_credential'])) {
+            $this->persistStorageConfig($request);
+        }
+        if ($request->has('recaptcha')) {
+            $this->persistRecaptchaConfig($request);
         }
 
         if ($this->wantsRawJson($request)) {
@@ -611,17 +622,7 @@ class BusinessSettingsController extends Controller
 
     public function emailSetup(): Response
     {
-        $mailConfig = $this->decodeSetting('mail_config');
-        if (isset($mailConfig['password']) && $mailConfig['password'] !== '') {
-            $mailConfig['has_password'] = true;
-            $mailConfig['password'] = '********';
-        }
-
-        return Inertia::render('Settings/ThirdParty', [
-            'activeTab' => 'email',
-            'mailConfig' => $mailConfig,
-            'emailTemplates' => EmailTemplate::query()->orderBy('id')->get(),
-        ]);
+        return $this->renderThirdPartyPage('email');
     }
 
     public function updateEmailSetup(Request $request): RedirectResponse|JsonResponse
@@ -732,28 +733,7 @@ class BusinessSettingsController extends Controller
     {
         $type = (string) $request->query('type', 'all');
 
-        $notifications = NotificationSetting::query()
-            ->when($type !== '' && $type !== 'all', fn ($q) => $q->where('type', $type))
-            ->orderBy('type')
-            ->orderBy('key')
-            ->get();
-
-        $fcm = $this->decodeSetting('fcm_credentials');
-
-        return Inertia::render('Settings/ThirdParty', [
-            'activeTab' => 'notification',
-            'notificationSettings' => $notifications,
-            'notificationMessages' => NotificationMessage::query()->orderBy('id')->get(),
-            'fcmConfig' => [
-                'push_notification_key' => BusinessSetting::getValue('push_notification_key', '') !== '' ? 'configured' : '',
-                'projectId' => $fcm['projectId'] ?? '',
-                'authDomain' => $fcm['authDomain'] ?? '',
-                'storageBucket' => $fcm['storageBucket'] ?? '',
-                'messagingSenderId' => $fcm['messagingSenderId'] ?? '',
-                'appId' => $fcm['appId'] ?? '',
-            ],
-            'filters' => ['type' => $type],
-        ]);
+        return $this->renderThirdPartyPage('notification', [], $type);
     }
 
     public function notificationStatusChange(Request $request): RedirectResponse|JsonResponse
@@ -843,33 +823,57 @@ class BusinessSettingsController extends Controller
 
     public function paymentMethod(): Response
     {
-        $addons = Setting::query()
-            ->whereIn('settings_type', ['payment_config', 'sms_config'])
-            ->orderBy('settings_type')
-            ->orderBy('key_name')
-            ->get()
-            ->map(fn (Setting $s) => [
-                'id' => $s->id,
-                'key_name' => $s->key_name,
-                'settings_type' => $s->settings_type,
-                'mode' => $s->mode,
-                'is_active' => (bool) $s->is_active,
-                'has_live_values' => ! empty(json_decode((string) $s->live_values, true)),
-                'has_test_values' => ! empty(json_decode((string) $s->test_values, true)),
-            ]);
+        return $this->renderThirdPartyPage('third_party');
+    }
 
-        return Inertia::render('Settings/ThirdParty', [
-            'activeTab' => 'third_party',
-            'addonSettings' => $addons,
-            'analyticScripts' => AnalyticScript::query()->orderByDesc('id')->get(),
-            'openAiConfig' => $this->maskedOpenAiConfig(),
-            'thirdPartyFlags' => [
-                'map_configured' => BusinessSetting::getValue('map_api_key_server', '') !== '',
-                'recaptcha_status' => (int) ($this->decodeSetting('recaptcha')['status'] ?? 0) === 1,
-                'firebase_otp_status' => (int) BusinessSetting::getValue('firebase_otp_verification', 0) === 1,
-                'storage_driver' => FileStorage::disk(),
-            ],
-        ]);
+    public function configSetup(): Response
+    {
+        return $this->renderThirdPartyPage('maps_storage');
+    }
+
+    public function updateMapConfig(Request $request): RedirectResponse|JsonResponse
+    {
+        $mapConfig = $this->persistMapConfig($request);
+
+        if ($this->wantsRawJson($request)) {
+            return response()->json([
+                'ok' => true,
+                'message' => 'Google Maps API keys saved successfully.',
+                'mapConfig' => $mapConfig,
+            ]);
+        }
+
+        return back()->with('success', 'Google Maps API keys saved successfully.');
+    }
+
+    public function updateStorageConfig(Request $request): RedirectResponse|JsonResponse
+    {
+        $storageConfig = $this->persistStorageConfig($request);
+
+        if ($this->wantsRawJson($request)) {
+            return response()->json([
+                'ok' => true,
+                'message' => 'Storage connection saved successfully.',
+                'storageConfig' => $storageConfig,
+            ]);
+        }
+
+        return back()->with('success', 'Storage connection saved successfully.');
+    }
+
+    public function updateRecaptchaConfig(Request $request): RedirectResponse|JsonResponse
+    {
+        $recaptcha = $this->persistRecaptchaConfig($request);
+
+        if ($this->wantsRawJson($request)) {
+            return response()->json([
+                'ok' => true,
+                'message' => 'reCAPTCHA settings saved successfully.',
+                'recaptcha' => $recaptcha,
+            ]);
+        }
+
+        return back()->with('success', 'reCAPTCHA settings saved successfully.');
     }
 
     public function addonSettingUpdate(Request $request): RedirectResponse|JsonResponse
@@ -937,10 +941,7 @@ class BusinessSettingsController extends Controller
 
     public function openAi(): Response
     {
-        return Inertia::render('Settings/ThirdParty', [
-            'activeTab' => 'openai',
-            'openAiConfig' => $this->maskedOpenAiConfig(),
-        ]);
+        return $this->renderThirdPartyPage('openai');
     }
 
     public function updateOpenAi(Request $request): RedirectResponse|JsonResponse
@@ -1099,19 +1100,97 @@ class BusinessSettingsController extends Controller
         ]);
     }
 
-    public function configTestRun(): JsonResponse
+    public function configTestRun(Request $request): JsonResponse
     {
-        $serverKey = trim((string) BusinessSetting::getValue('map_api_key_server', ''));
-        $clientKey = trim((string) BusinessSetting::getValue('map_api_key', ''));
+        $inputServerKey = trim((string) $request->input('map_api_key_server', ''));
+        $inputClientKey = trim((string) $request->input('map_api_key', ''));
+
+        $dbServerKey = trim((string) BusinessSetting::getValue('map_api_key_server', ''));
+        $dbClientKey = trim((string) BusinessSetting::getValue('map_api_key', ''));
+
+        $usingUnsavedServer = $inputServerKey !== '' && $inputServerKey !== '********';
+        $serverKey = $usingUnsavedServer ? $inputServerKey : $dbServerKey;
+        $clientKey = $inputClientKey !== '' ? $inputClientKey : $dbClientKey;
 
         if ($serverKey === '' && $clientKey === '') {
-            return $this->diagnosticResponse(false, 'google_maps', 'Google Maps API keys are not configured.');
+            return $this->diagnosticResponse(
+                false,
+                'google_maps',
+                'Google Maps API keys are not configured. Enter your Server API Key (and Client Browser Key) above and click "Save Maps Config".',
+                [
+                    'has_server_key' => false,
+                    'has_client_key' => false,
+                    'fallback_mode' => 'openstreetmap_nominatim',
+                ]
+            );
         }
 
-        return $this->diagnosticResponse(true, 'google_maps', 'Google Maps API configuration validated.', [
-            'has_server_key' => $serverKey !== '',
-            'has_client_key' => $clientKey !== '',
-        ]);
+        if ($serverKey === '') {
+            return $this->diagnosticResponse(
+                false,
+                'google_maps',
+                'Google Maps Server API Key is not configured (only Client Browser Key is set). Server-side geocoding and distance matrix checks require a Server API Key.',
+                [
+                    'has_server_key' => false,
+                    'has_client_key' => true,
+                ]
+            );
+        }
+
+        $location = $this->decodeSetting('default_location');
+        $lat = is_numeric($location['lat'] ?? null) ? (float) $location['lat'] : 1.3318;
+        $lng = is_numeric($location['lng'] ?? null) ? (float) $location['lng'] : 103.8673;
+
+        try {
+            $response = Http::timeout(8)->get('https://maps.googleapis.com/maps/api/geocode/json', [
+                'latlng' => "{$lat},{$lng}",
+                'key' => $serverKey,
+            ]);
+
+            $payload = $response->json() ?? [];
+            $status = (string) ($payload['status'] ?? ($response->successful() ? 'OK' : 'HTTP_'.$response->status()));
+            $errorMessage = trim((string) ($payload['error_message'] ?? ''));
+
+            if ($response->successful() && in_array($status, ['OK', 'ZERO_RESULTS'], true)) {
+                return $this->diagnosticResponse(
+                    true,
+                    'google_maps',
+                    $usingUnsavedServer && $serverKey !== $dbServerKey
+                        ? 'Google Maps Server Key verified against Geocoding API (unsaved form input — click "Save Maps Config" to persist).'
+                        : 'Google Maps Server Key verified against Geocoding API.',
+                    [
+                        'status' => $status,
+                        'has_server_key' => true,
+                        'has_client_key' => $clientKey !== '',
+                        'probe_location' => ['lat' => $lat, 'lng' => $lng],
+                        'formatted_address' => $payload['results'][0]['formatted_address'] ?? null,
+                    ]
+                );
+            }
+
+            return $this->diagnosticResponse(
+                false,
+                'google_maps',
+                $errorMessage !== ''
+                    ? "Google Maps Server Key failed ({$status}): {$errorMessage}"
+                    : "Google Maps Geocoding API returned status '{$status}'.",
+                [
+                    'status' => $status,
+                    'has_server_key' => true,
+                    'has_client_key' => $clientKey !== '',
+                ]
+            );
+        } catch (\Throwable $e) {
+            return $this->diagnosticResponse(
+                false,
+                'google_maps',
+                'Google Maps Server Key is configured, but live Geocoding API request failed: '.$e->getMessage(),
+                [
+                    'has_server_key' => true,
+                    'has_client_key' => $clientKey !== '',
+                ]
+            );
+        }
     }
 
     public function socialLoginTestRun(): JsonResponse
@@ -1264,6 +1343,223 @@ class BusinessSettingsController extends Controller
             'priorityValues' => $priorityValues,
             'disabledDmAppKeys' => self::DISABLED_DM_APP_KEYS,
         ]);
+    }
+
+    private function persistMapConfig(Request $request): array
+    {
+        $data = $request->validate([
+            'map_api_key' => ['nullable', 'string', 'max:500'],
+            'map_api_key_server' => ['nullable', 'string', 'max:500'],
+            'map_id' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        if ($request->has('map_api_key')) {
+            BusinessSetting::setValue('map_api_key', trim((string) ($data['map_api_key'] ?? '')));
+        }
+
+        if ($request->has('map_api_key_server')) {
+            $incomingServer = trim((string) ($data['map_api_key_server'] ?? ''));
+            if ($incomingServer !== '********') {
+                BusinessSetting::setValue('map_api_key_server', $incomingServer);
+            }
+        }
+
+        if ($request->has('map_id')) {
+            BusinessSetting::setValue('map_id', trim((string) ($data['map_id'] ?? '')));
+        }
+
+        return $this->maskedMapConfig();
+    }
+
+    private function persistStorageConfig(Request $request): array
+    {
+        $data = $request->validate([
+            'local_storage' => ['nullable'],
+            '3rd_party_storage' => ['nullable'],
+            's3_credential' => ['nullable', 'array'],
+            's3_credential.key' => ['nullable', 'string', 'max:255'],
+            's3_credential.secret' => ['nullable', 'string', 'max:500'],
+            's3_credential.region' => ['nullable', 'string', 'max:100'],
+            's3_credential.bucket' => ['nullable', 'string', 'max:255'],
+            's3_credential.url' => ['nullable', 'string', 'max:500'],
+            's3_credential.end_point' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $useS3 = $request->boolean('3rd_party_storage') && ! $request->boolean('local_storage');
+        BusinessSetting::setValue('local_storage', $useS3 ? '0' : '1');
+        BusinessSetting::setValue('3rd_party_storage', $useS3 ? '1' : '0');
+
+        if (isset($data['s3_credential']) && is_array($data['s3_credential'])) {
+            $existing = $this->decodeSetting('s3_credential');
+            $incomingSecret = trim((string) ($data['s3_credential']['secret'] ?? ''));
+            $secret = ($incomingSecret !== '' && $incomingSecret !== '********')
+                ? $incomingSecret
+                : ($incomingSecret === '' ? '' : ($existing['secret'] ?? ''));
+
+            BusinessSetting::setValue('s3_credential', [
+                'key' => trim((string) ($data['s3_credential']['key'] ?? '')),
+                'secret' => $secret,
+                'region' => trim((string) ($data['s3_credential']['region'] ?? 'ap-southeast-1')),
+                'bucket' => trim((string) ($data['s3_credential']['bucket'] ?? '')),
+                'url' => trim((string) ($data['s3_credential']['url'] ?? '')),
+                'end_point' => trim((string) ($data['s3_credential']['end_point'] ?? '')),
+            ]);
+        }
+
+        return $this->maskedStorageConfig();
+    }
+
+    private function persistRecaptchaConfig(Request $request): array
+    {
+        $data = $request->validate([
+            'recaptcha' => ['required', 'array'],
+            'recaptcha.status' => ['nullable'],
+            'recaptcha.site_key' => ['nullable', 'string', 'max:500'],
+            'recaptcha.secret_key' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $existing = $this->decodeSetting('recaptcha');
+        $incomingSecret = trim((string) ($data['recaptcha']['secret_key'] ?? ''));
+        $secret = ($incomingSecret !== '' && $incomingSecret !== '********')
+            ? $incomingSecret
+            : ($incomingSecret === '' ? '' : ($existing['secret_key'] ?? ''));
+
+        BusinessSetting::setValue('recaptcha', [
+            'status' => ! empty($data['recaptcha']['status']) ? 1 : 0,
+            'site_key' => trim((string) ($data['recaptcha']['site_key'] ?? '')),
+            'secret_key' => $secret,
+        ]);
+
+        return $this->maskedRecaptchaConfig();
+    }
+
+    private function renderThirdPartyPage(string $activeTab, array $overrides = [], string $notificationType = 'all'): Response
+    {
+        $addons = Setting::query()
+            ->whereIn('settings_type', ['payment_config', 'sms_config'])
+            ->orderBy('settings_type')
+            ->orderBy('key_name')
+            ->get()
+            ->map(fn (Setting $s) => [
+                'id' => $s->id,
+                'key_name' => $s->key_name,
+                'settings_type' => $s->settings_type,
+                'mode' => $s->mode,
+                'is_active' => (bool) $s->is_active,
+                'has_live_values' => ! empty(json_decode((string) $s->live_values, true)),
+                'has_test_values' => ! empty(json_decode((string) $s->test_values, true)),
+            ]);
+
+        $mailConfig = $this->decodeSetting('mail_config');
+        if (isset($mailConfig['password']) && $mailConfig['password'] !== '') {
+            $mailConfig['has_password'] = true;
+            $mailConfig['password'] = '********';
+        }
+
+        $notifications = NotificationSetting::query()
+            ->when($notificationType !== '' && $notificationType !== 'all', fn ($q) => $q->where('type', $notificationType))
+            ->orderBy('type')
+            ->orderBy('key')
+            ->get();
+
+        $fcm = $this->decodeSetting('fcm_credentials');
+        $mapConfig = $this->maskedMapConfig();
+        $storageConfig = $this->maskedStorageConfig();
+        $recaptcha = $this->maskedRecaptchaConfig();
+
+        $socialRaw = $this->decodeSetting('social_login');
+        $appleRaw = $this->decodeSetting('apple_login');
+        $socialLogin = collect($socialRaw)
+            ->filter(fn ($row) => is_array($row) && ! empty($row['login_medium']))
+            ->map(fn ($row) => [
+                'login_medium' => (string) $row['login_medium'],
+                'client_id' => (string) ($row['client_id'] ?? ''),
+                'status' => (int) ($row['status'] ?? 0),
+            ])
+            ->values()
+            ->all();
+
+        if (! empty($appleRaw)) {
+            $socialLogin[] = [
+                'login_medium' => 'apple',
+                'client_id' => (string) ($appleRaw['client_id'] ?? ''),
+                'status' => (int) ($appleRaw['status'] ?? 0),
+            ];
+        }
+
+        return Inertia::render('Settings/ThirdParty', array_merge([
+            'activeTab' => $activeTab,
+            'addonSettings' => $addons,
+            'analyticScripts' => AnalyticScript::query()->orderByDesc('id')->get(),
+            'openAiConfig' => $this->maskedOpenAiConfig(),
+            'mailConfig' => $mailConfig,
+            'emailTemplates' => EmailTemplate::query()->orderBy('id')->get(),
+            'notificationSettings' => $notifications,
+            'notificationMessages' => NotificationMessage::query()->orderBy('id')->get(),
+            'fcmConfig' => [
+                'push_notification_key' => BusinessSetting::getValue('push_notification_key', '') !== '' ? 'configured' : '',
+                'projectId' => $fcm['projectId'] ?? '',
+                'authDomain' => $fcm['authDomain'] ?? '',
+                'storageBucket' => $fcm['storageBucket'] ?? '',
+                'messagingSenderId' => $fcm['messagingSenderId'] ?? '',
+                'appId' => $fcm['appId'] ?? '',
+            ],
+            'mapConfig' => $mapConfig,
+            'storageConfig' => $storageConfig,
+            'socialLogin' => $socialLogin,
+            'recaptcha' => $recaptcha,
+            'thirdPartyFlags' => [
+                'map_configured' => $mapConfig['has_server_key'],
+                'map_client_configured' => $mapConfig['map_api_key'] !== '',
+                'recaptcha_status' => (int) ($recaptcha['status'] ?? 0) === 1,
+                'firebase_otp_status' => (int) BusinessSetting::getValue('firebase_otp_verification', 0) === 1,
+                'storage_driver' => $storageConfig['active_disk'],
+            ],
+            'filters' => ['type' => $notificationType],
+        ], $overrides));
+    }
+
+    private function maskedMapConfig(): array
+    {
+        $serverKey = trim((string) BusinessSetting::getValue('map_api_key_server', ''));
+        $clientKey = trim((string) BusinessSetting::getValue('map_api_key', ''));
+
+        return [
+            'map_api_key' => $clientKey,
+            'map_api_key_server' => $serverKey !== '' ? '********' : '',
+            'has_server_key' => $serverKey !== '',
+            'map_id' => trim((string) BusinessSetting::getValue('map_id', '')),
+        ];
+    }
+
+    private function maskedStorageConfig(): array
+    {
+        $s3 = $this->decodeSetting('s3_credential');
+
+        return [
+            'active_disk' => FileStorage::disk(),
+            's3' => [
+                'key' => (string) ($s3['key'] ?? ''),
+                'secret' => ! empty($s3['secret']) ? '********' : '',
+                'has_secret' => ! empty($s3['secret']),
+                'region' => (string) ($s3['region'] ?? 'ap-southeast-1'),
+                'bucket' => (string) ($s3['bucket'] ?? ''),
+                'url' => (string) ($s3['url'] ?? ''),
+                'end_point' => (string) ($s3['end_point'] ?? ''),
+            ],
+        ];
+    }
+
+    private function maskedRecaptchaConfig(): array
+    {
+        $config = $this->decodeSetting('recaptcha');
+
+        return [
+            'status' => (int) ($config['status'] ?? 0),
+            'site_key' => (string) ($config['site_key'] ?? ''),
+            'secret_key' => ! empty($config['secret_key']) ? '********' : '',
+            'has_secret' => ! empty($config['secret_key']),
+        ];
     }
 
     private function decodeSetting(string $key): array

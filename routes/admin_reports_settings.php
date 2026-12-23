@@ -188,6 +188,10 @@ Route::middleware(['admin', 'current-module'])->group(function () {
         Route::middleware('module:third_party-ms')->group(function () {
             Route::get('/third-party/payment-method', [BusinessSettingsController::class, 'paymentMethod'])->name('third-party.payment-method');
             Route::post('/third-party/addon-setting/update', [BusinessSettingsController::class, 'addonSettingUpdate'])->name('third-party.addon-setting.update');
+            Route::get('/third-party/config-setup', [BusinessSettingsController::class, 'configSetup'])->name('third-party.config-setup');
+            Route::post('/third-party/config-update', [BusinessSettingsController::class, 'updateMapConfig'])->name('third-party.config-update');
+            Route::post('/third-party/storage-update', [BusinessSettingsController::class, 'updateStorageConfig'])->name('third-party.storage-update');
+            Route::post('/third-party/recaptcha-update', [BusinessSettingsController::class, 'updateRecaptchaConfig'])->name('third-party.recaptcha-update');
             Route::get('/open-ai', [BusinessSettingsController::class, 'openAi'])->name('open-ai');
             Route::post('/open-ai', [BusinessSettingsController::class, 'updateOpenAi'])->name('open-ai.update');
             Route::post('/marketing/analytic-store', [BusinessSettingsController::class, 'analyticStore'])->name('marketing.analytic-store');

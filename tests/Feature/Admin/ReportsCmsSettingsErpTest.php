@@ -756,6 +756,102 @@ class ReportsCmsSettingsErpTest extends TestCase
             ->assertStatus(429);
     }
 
+    public function test_maps_storage_recaptcha_config_persistence_and_live_maps_diagnostic(): void
+    {
+        Http::fake([
+            'maps.googleapis.com/*' => Http::sequence()
+                ->push([
+                    'status' => 'OK',
+                    'results' => [['formatted_address' => '137 Potong Pasir Ave 3, Singapore 350137']],
+                ], 200)
+                ->push([
+                    'status' => 'REQUEST_DENIED',
+                    'error_message' => 'This IP, site or mobile application is not authorized to use this API key.',
+                ], 200),
+        ]);
+
+        // 1. Save Google Maps client/server keys & map ID
+        $this->actingAs($this->superAdmin, 'admin')
+            ->withSession($this->adminSession)
+            ->postJson('/admin/business-settings/third-party/config-update', [
+                'map_api_key' => 'fake-client-key-abc',
+                'map_api_key_server' => 'fake-server-key-xyz',
+                'map_id' => 'demo-map-id',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('mapConfig.map_api_key', 'fake-client-key-abc')
+            ->assertJsonPath('mapConfig.map_api_key_server', '********')
+            ->assertJsonPath('mapConfig.has_server_key', true)
+            ->assertJsonPath('mapConfig.map_id', 'demo-map-id');
+
+        $this->assertSame('fake-client-key-abc', BusinessSetting::getValue('map_api_key'));
+        $this->assertSame('fake-server-key-xyz', BusinessSetting::getValue('map_api_key_server'));
+        $this->assertSame('demo-map-id', BusinessSetting::getValue('map_id'));
+
+        // Re-saving with masked server key preserves existing server key in DB
+        $this->actingAs($this->superAdmin, 'admin')
+            ->withSession($this->adminSession)
+            ->postJson('/admin/business-settings/third-party/config-update', [
+                'map_api_key' => 'fake-client-key-abc-2',
+                'map_api_key_server' => '********',
+                'map_id' => 'demo-map-id-2',
+            ])
+            ->assertStatus(200);
+
+        $this->assertSame('fake-server-key-xyz', BusinessSetting::getValue('map_api_key_server'));
+
+        // 2. Direct config-setup page renders with masked mapConfig props
+        $this->actingAs($this->superAdmin, 'admin')
+            ->withSession($this->adminSession)
+            ->get('/admin/business-settings/third-party/config-setup')
+            ->assertStatus(200)
+            ->assertSee('Settings\/ThirdParty')
+            ->assertSee('fake-client-key-abc-2')
+            ->assertDontSee('fake-server-key-xyz');
+
+        // 3. Diagnostic runner succeeds when Geocoding API returns OK, and surfaces Google error on REQUEST_DENIED
+        $this->actingAs($this->superAdmin, 'admin')
+            ->withSession($this->adminSession)
+            ->postJson('/admin/business-settings/third-party/config-test-run')
+            ->assertStatus(200)
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('service', 'google_maps')
+            ->assertJsonPath('details.status', 'OK');
+
+        $this->actingAs($this->superAdmin, 'admin')
+            ->withSession($this->adminSession)
+            ->postJson('/admin/business-settings/third-party/config-test-run')
+            ->assertStatus(200)
+            ->assertJsonPath('ok', false)
+            ->assertJsonPath('service', 'google_maps')
+            ->assertJsonPath('details.status', 'REQUEST_DENIED');
+
+        // 4. Storage and reCAPTCHA dedicated updates persist cleanly
+        $this->actingAs($this->superAdmin, 'admin')
+            ->withSession($this->adminSession)
+            ->postJson('/admin/business-settings/third-party/storage-update', [
+                'local_storage' => 1,
+                '3rd_party_storage' => 0,
+                's3_credential' => ['region' => 'ap-southeast-1', 'bucket' => ''],
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('ok', true);
+
+        $this->actingAs($this->superAdmin, 'admin')
+            ->withSession($this->adminSession)
+            ->postJson('/admin/business-settings/third-party/recaptcha-update', [
+                'recaptcha' => [
+                    'status' => 1,
+                    'site_key' => 'fake-site-key',
+                    'secret_key' => 'fake-secret-key',
+                ],
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('recaptcha.secret_key', '********');
+    }
+
     public function test_erp_integration_file_manager_maintenance_backup_and_db_clean(): void
     {
         Http::fake(['*' => Http::response(['received' => true], 200)]);

@@ -773,6 +773,7 @@ function AdminShellInner({
                             collapsible: true,
                             items: [
                                 { id: 'in-pay', label: 'Third-party & gateways', href: '/admin/business-settings/third-party/payment-method', dot: 'blue', permission: 'third_party-ms' },
+                                { id: 'in-map', label: 'Map APIs, S3 & reCAPTCHA', href: '/admin/business-settings/third-party/config-setup', dot: 'green', permission: 'third_party-ms' },
                                 { id: 'in-off', label: 'Offline payment methods', href: '/admin/business-settings/offline-payment', dot: 'amber', permission: 'settings' },
                                 { id: 'in-erp', label: 'ERP integration & tokens', href: '/admin/business-settings/third-party/integration', dot: 'green', permission: 'third_party-ms' },
                                 { id: 'in-ai', label: 'OpenAI & AI auto-fill', href: '/admin/business-settings/open-ai', dot: 'violet', permission: 'third_party-ms' },

@@ -146,6 +146,7 @@ interface ThirdPartyProps {
     mapConfig?: {
         map_api_key?: string;
         map_api_key_server?: string;
+        has_server_key?: boolean;
         map_id?: string;
     };
     storageConfig?: {
@@ -643,11 +644,14 @@ export default function ThirdParty({
         e.preventDefault();
         setSavingMapsStorage('maps');
         try {
-            await axios.post('/admin/business-settings/business-setup', {
+            const { data } = await axios.post('/admin/business-settings/third-party/config-update', {
                 map_api_key: mapKeyClient,
                 map_api_key_server: mapKeyServer,
                 map_id: mapId,
             });
+            if (data?.mapConfig?.has_server_key && mapKeyServer.trim() !== '') {
+                setMapKeyServer('********');
+            }
             toast.success('Google Maps API keys saved');
         } catch (err) {
             toast.error('Save failed', extractAxiosError(err, 'Unable to save Maps API keys.'));
@@ -660,7 +664,7 @@ export default function ThirdParty({
         e.preventDefault();
         setSavingMapsStorage('storage');
         try {
-            await axios.post('/admin/business-settings/business-setup', {
+            await axios.post('/admin/business-settings/third-party/storage-update', {
                 local_storage: storageDisk === 'local' ? 1 : 0,
                 '3rd_party_storage': storageDisk === 's3' ? 1 : 0,
                 s3_credential: {
@@ -684,7 +688,7 @@ export default function ThirdParty({
         e.preventDefault();
         setSavingMapsStorage('recaptcha');
         try {
-            await axios.post('/admin/business-settings/business-setup', {
+            await axios.post('/admin/business-settings/third-party/recaptcha-update', {
                 recaptcha: {
                     status: recaptchaStatus ? 1 : 0,
                     site_key: recaptchaSiteKey,
@@ -1374,47 +1378,60 @@ export default function ThirdParty({
                                 description="Used for Singapore geocoding, distance matrix fees, and live delivery zone polygon drawing."
                                 columns={3}
                             >
-                                <FormField name="map_api_key" label="Client Browser API Key">
+                                <FormField name="map_api_key" label="Client Browser API Key" hint="Used by browser maps. Restrict by HTTP referrer in Google Cloud.">
                                     <input
                                         id="map_api_key"
                                         type="text"
                                         value={mapKeyClient}
                                         onChange={(e) => setMapKeyClient(e.target.value)}
+                                        placeholder="AIzaSy..."
                                         className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
                                     />
                                 </FormField>
-                                <FormField name="map_api_key_server" label="Server API Key">
+                                <FormField name="map_api_key_server" label="Server API Key" hint="Used by backend geocoding & distance matrix. Restrict by IP address (not referrer).">
                                     <input
                                         id="map_api_key_server"
                                         type="password"
                                         value={mapKeyServer}
                                         onChange={(e) => setMapKeyServer(e.target.value)}
+                                        placeholder={mapConfig.has_server_key ? 'Saved (enter new key to replace)' : 'AIzaSy...'}
                                         className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
                                     />
                                 </FormField>
-                                <FormField name="map_id" label="Google Map Style ID">
+                                <FormField name="map_id" label="Google Map Style ID" hint="Optional Cloud Map ID for vector map styling.">
                                     <input
                                         id="map_id"
                                         type="text"
                                         value={mapId}
                                         onChange={(e) => setMapId(e.target.value)}
+                                        placeholder="Optional Google Map ID"
                                         className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"
                                     />
                                 </FormField>
-                                <div className="md:col-span-3 flex flex-wrap justify-end gap-2">
-                                    <button
-                                        type="button"
-                                        disabled={runningTestKey === 'maps'}
-                                        onClick={() =>
-                                            runDiagnostic('maps', 'Google Maps Server Key Diagnostics', async () => {
-                                                const { data } = await axios.post(
-                                                    '/admin/business-settings/third-party/config-test-run',
-                                                );
-                                                return data;
-                                            })
-                                        }
-                                        className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-                                    >
+                                <div className="md:col-span-3 flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-xs text-slate-500">
+                                        {mapKeyServer.trim() !== ''
+                                            ? 'Server key is present. Click Save Maps Config to persist changes, then run diagnostics.'
+                                            : 'Admin Location Map Picker uses OpenStreetMap/Nominatim fallback until Google Maps keys are saved.'}
+                                    </span>
+                                    <div className="flex flex-wrap justify-end gap-2">
+                                        <button
+                                            type="button"
+                                            disabled={runningTestKey === 'maps'}
+                                            onClick={() =>
+                                                runDiagnostic('maps', 'Google Maps Server Key Diagnostics', async () => {
+                                                    const { data } = await axios.post(
+                                                        '/admin/business-settings/third-party/config-test-run',
+                                                        {
+                                                            map_api_key: mapKeyClient,
+                                                            map_api_key_server: mapKeyServer,
+                                                        },
+                                                    );
+                                                    return data;
+                                                })
+                                            }
+                                            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                                        >
                                         {runningTestKey === 'maps' ? (
                                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                         ) : (
@@ -1430,6 +1447,7 @@ export default function ThirdParty({
                                         <Save className="h-3.5 w-3.5" />
                                         Save Maps Config
                                     </button>
+                                    </div>
                                 </div>
                             </FormSection>
                         </form>
