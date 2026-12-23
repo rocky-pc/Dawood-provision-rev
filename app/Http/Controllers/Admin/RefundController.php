@@ -129,6 +129,39 @@ class RefundController extends Controller
         return back()->with('success', 'Refund reason added.');
     }
 
+    public function updateReason(Request $request, int $id): RedirectResponse|JsonResponse
+    {
+        $reason = RefundReason::query()->findOrFail($id);
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'max:255'],
+            'status' => ['nullable', 'boolean'],
+        ]);
+
+        $reason->update([
+            'reason' => trim($data['reason']),
+            'status' => array_key_exists('status', $data) ? (bool) $data['status'] : $reason->status,
+        ]);
+
+        if ($this->wantsRawJson($request)) {
+            return response()->json(['ok' => true, 'message' => 'Refund reason updated.', 'reason' => $reason]);
+        }
+
+        return back()->with('success', 'Refund reason updated.');
+    }
+
+    public function statusReason(Request $request, int $id): RedirectResponse|JsonResponse
+    {
+        $reason = RefundReason::query()->findOrFail($id);
+        $reason->status = $request->has('status') ? $request->boolean('status') : ! (bool) $reason->status;
+        $reason->save();
+
+        if ($this->wantsRawJson($request)) {
+            return response()->json(['ok' => true, 'status' => (bool) $reason->status]);
+        }
+
+        return back()->with('success', 'Refund reason status updated.');
+    }
+
     public function destroyReason(Request $request, int $id): RedirectResponse|JsonResponse
     {
         $reason = RefundReason::query()->findOrFail($id);

@@ -122,6 +122,23 @@ Route::middleware(['admin', 'current-module'])->group(function () {
             Route::get('/business-setup/deliveryman', [BusinessSettingsController::class, 'deliverymanSetup'])->name('dm-setup');
             Route::post('/business-setup/dm-update', [BusinessSettingsController::class, 'updateDeliverymanSetup'])->name('dm-setup.update');
 
+            Route::post('/business-setup/payment-update', [BusinessSettingsController::class, 'updatePaymentSetup'])->name('payment-setup.update');
+            Route::post('/business-setup/vendor-update', [BusinessSettingsController::class, 'updateVendorSetup'])->name('vendor-setup.update');
+            Route::post('/business-setup/store-update', [BusinessSettingsController::class, 'updateStoreSetup'])->name('store-setup.update');
+            Route::post('/business-setup/customer-update', [BusinessSettingsController::class, 'updateCustomerSetup'])->name('customer-setup.update');
+            Route::post('/business-setup/priority-update', [BusinessSettingsController::class, 'updatePrioritySetup'])->name('priority-setup.update');
+            Route::post('/business-setup/disbursement-update', [BusinessSettingsController::class, 'updateDisbursementSetup'])->name('disbursement-setup.update');
+
+            Route::post('/refund-reason/store', [\App\Http\Controllers\Admin\RefundController::class, 'storeReason'])->name('refund-reason.store');
+            Route::match(['put', 'post'], '/refund-reason/update/{id}', [\App\Http\Controllers\Admin\RefundController::class, 'updateReason'])->name('refund-reason.update');
+            Route::post('/refund-reason/status/{id}', [\App\Http\Controllers\Admin\RefundController::class, 'statusReason'])->name('refund-reason.status');
+            Route::delete('/refund-reason/delete/{id}', [\App\Http\Controllers\Admin\RefundController::class, 'destroyReason'])->name('refund-reason.delete');
+            Route::post('/refund-mode', [\App\Http\Controllers\Admin\RefundController::class, 'toggleMode'])->name('refund-mode.toggle');
+
+            Route::get('/business-setup/{tab}', [BusinessSettingsController::class, 'businessTab'])
+                ->where('tab', 'payment|vendor|store|refund-settings|customer|priority|disbursement|automated-message')
+                ->name('business-setup.tab');
+
             Route::prefix('offline-payment')->name('offline-payment.')->group(function () {
                 Route::get('/', [OfflinePaymentMethodController::class, 'index'])->name('index');
                 Route::post('/store', [OfflinePaymentMethodController::class, 'store'])->name('store');

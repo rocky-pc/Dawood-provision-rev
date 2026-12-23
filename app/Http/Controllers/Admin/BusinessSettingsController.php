@@ -4,12 +4,17 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AnalyticScript;
+use App\Models\AutomatedMessage;
 use App\Models\BusinessSetting;
 use App\Models\Currency;
 use App\Models\DataSetting;
 use App\Models\EmailTemplate;
 use App\Models\NotificationMessage;
 use App\Models\NotificationSetting;
+use App\Models\OfflinePaymentMethod;
+use App\Models\OrderCancelReason;
+use App\Models\PriorityList;
+use App\Models\RefundReason;
 use App\Models\Setting;
 use App\Support\FileStorage;
 use Illuminate\Http\JsonResponse;
@@ -44,13 +49,23 @@ class BusinessSettingsController extends Controller
         'country',
         'timezone',
         'timeformat',
+        'distance_unit',
+        'weight_unit',
+        'dimension_unit',
         'currency',
         'currency_symbol_position',
         'digit_after_decimal_point',
         'pagination_limit',
+        'subscription_business_model',
+        'commission_business_model',
         'admin_commission',
         'delivery_charge_comission',
+        'additional_charge_status',
+        'additional_charge_name',
+        'additional_charge',
+        'country_picker_status',
         'footer_text',
+        'cookies_text',
         'schedule_order',
         'home_delivery_status',
         'takeaway_status',
@@ -69,12 +84,16 @@ class BusinessSettingsController extends Controller
     private const ORDER_KEYS = [
         'order_delivery_verification',
         'place_order_by_prescription',
+        'prescription_order_status',
         'home_delivery_status',
         'takeaway_status',
         'schedule_order',
+        'schedule_order_slot_duration',
+        'schedule_order_slot_duration_time_format',
         'order_confirmation_model',
         'dm_tips_status',
         'extra_packaging_status',
+        'extra_packaging_charge_status',
         'additional_charge_status',
         'additional_charge_name',
         'additional_charge',
@@ -83,7 +102,79 @@ class BusinessSettingsController extends Controller
         'refund_active_status',
         'guest_checkout_status',
         'repeat_order_status',
+        'repeat_order_option',
+        'monthly_order_reminder',
+        'admin_order_notification',
+        'order_notification_type',
+        'product_bundle_status',
+        'instant_order',
+        'minimum_order_amount',
         'slot_duration',
+    ];
+
+    private const VENDOR_KEYS = [
+        'toggle_store_registration',
+        'admin_website_builder_status',
+        'cash_in_hand_overflow_store',
+        'cash_in_hand_overflow_store_amount',
+        'min_amount_to_pay_store',
+    ];
+
+    private const STORE_KEYS = [
+        'canceled_by_store',
+        'product_gallery',
+        'access_all_products',
+        'store_review_reply',
+        'review_section',
+        'verified_seller_badge',
+        'vendor_can_set_low_stock',
+        'store_category_status',
+        'can_vendor_edit_order',
+        'product_approval',
+    ];
+
+    private const CUSTOMER_KEYS = [
+        'guest_checkout_status',
+        'toggle_veg_non_veg',
+        'pharmacy_restock_notification_status',
+        'pro_member_status',
+        'customer_personalization_status',
+        'wallet_status',
+        'wallet_add_refund',
+        'add_fund_status',
+        'loyalty_point_status',
+        'loyalty_point_exchange_rate',
+        'loyalty_point_item_purchase_point',
+        'loyalty_point_minimum_point',
+        'ref_earning_status',
+        'ref_earning_exchange_rate',
+        'new_customer_discount_status',
+        'new_customer_discount_amount',
+        'new_customer_discount_amount_type',
+        'new_customer_discount_amount_validity',
+        'new_customer_discount_validity_type',
+    ];
+
+    private const DISBURSEMENT_KEYS = [
+        'disbursement_type',
+        'store_disbursement_time_period',
+        'store_disbursement_week_start',
+        'store_disbursement_create_time',
+        'store_disbursement_min_amount',
+        'store_disbursement_waiting_time',
+        'dm_disbursement_time_period',
+        'dm_disbursement_week_start',
+        'dm_disbursement_create_time',
+        'dm_disbursement_min_amount',
+        'dm_disbursement_waiting_time',
+    ];
+
+    private const PRIORITY_FLAG_KEYS = [
+        'category_list_default_status',
+        'popular_store_default_status',
+        'best_selling_item_default_status',
+        'new_store_default_status',
+        'special_offer_default_status',
     ];
 
     private const DM_ALLOWED_KEYS = [
@@ -107,9 +198,16 @@ class BusinessSettingsController extends Controller
         'app_url_ios_store',
     ];
 
-    public function businessSetup(): Response
+    public function businessSetup(Request $request): Response
     {
-        return $this->renderBusinessPage('business');
+        $tab = (string) $request->query('tab', 'business');
+
+        return $this->renderBusinessPage($tab);
+    }
+
+    public function businessTab(string $tab): Response
+    {
+        return $this->renderBusinessPage($tab);
     }
 
     public function updateBusinessSetup(Request $request): RedirectResponse|JsonResponse
@@ -120,8 +218,12 @@ class BusinessSettingsController extends Controller
             'phone' => ['nullable', 'string', 'max:50'],
             'admin_commission' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'delivery_charge_comission' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'additional_charge' => ['nullable', 'numeric', 'min:0'],
+            'additional_charge_name' => ['nullable', 'string', 'max:50'],
             'digit_after_decimal_point' => ['nullable', 'integer', 'min:0', 'max:4'],
             'pagination_limit' => ['nullable', 'integer', 'min:5', 'max:100'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'logo' => ['nullable', 'image', 'max:2048'],
             'icon' => ['nullable', 'image', 'max:2048'],
         ]);
@@ -135,6 +237,11 @@ class BusinessSettingsController extends Controller
         if ($request->has('default_location')) {
             $loc = $request->input('default_location');
             BusinessSetting::setValue('default_location', is_array($loc) ? $loc : (string) $loc);
+        } elseif ($request->filled('latitude') && $request->filled('longitude')) {
+            BusinessSetting::setValue('default_location', [
+                'lat' => (string) $request->input('latitude'),
+                'lng' => (string) $request->input('longitude'),
+            ]);
         }
 
         if ($request->hasFile('logo')) {
@@ -154,6 +261,149 @@ class BusinessSettingsController extends Controller
         return back()->with('success', 'Business settings updated successfully.');
     }
 
+    public function updatePaymentSetup(Request $request): RedirectResponse|JsonResponse
+    {
+        $request->validate([
+            'cash_on_delivery' => ['nullable', 'boolean'],
+            'digital_payment' => ['nullable', 'boolean'],
+            'offline_payment_status' => ['nullable', 'boolean'],
+            'partial_payment_status' => ['nullable', 'boolean'],
+            'partial_payment_method' => ['nullable', 'string', 'in:cod,digital_payment,both'],
+        ]);
+
+        BusinessSetting::setValue('cash_on_delivery', ['status' => $request->boolean('cash_on_delivery') ? 1 : 0]);
+        BusinessSetting::setValue('digital_payment', ['status' => $request->boolean('digital_payment') ? 1 : 0]);
+        BusinessSetting::setValue('offline_payment_status', $request->boolean('offline_payment_status') ? '1' : '0');
+        BusinessSetting::setValue('partial_payment_status', $request->boolean('partial_payment_status') ? '1' : '0');
+
+        if ($request->has('partial_payment_method')) {
+            BusinessSetting::setValue('partial_payment_method', (string) $request->input('partial_payment_method', 'cod'));
+        }
+
+        if ($this->wantsRawJson($request)) {
+            return response()->json(['ok' => true, 'message' => 'Payment settings updated successfully.']);
+        }
+
+        return back()->with('success', 'Payment settings updated successfully.');
+    }
+
+    public function updateVendorSetup(Request $request): RedirectResponse|JsonResponse
+    {
+        $request->validate([
+            'cash_in_hand_overflow_store_amount' => ['nullable', 'numeric', 'min:0'],
+            'min_amount_to_pay_store' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        foreach (self::VENDOR_KEYS as $key) {
+            if ($request->has($key)) {
+                BusinessSetting::setValue($key, $request->input($key) ?? '0');
+            }
+        }
+
+        if ($this->wantsRawJson($request)) {
+            return response()->json(['ok' => true, 'message' => 'Vendor settings updated successfully.']);
+        }
+
+        return back()->with('success', 'Vendor settings updated successfully.');
+    }
+
+    public function updateStoreSetup(Request $request): RedirectResponse|JsonResponse
+    {
+        foreach (self::STORE_KEYS as $key) {
+            if ($request->has($key)) {
+                BusinessSetting::setValue($key, $request->input($key) ?? '0');
+            }
+        }
+
+        if ($request->has('product_approval_datas')) {
+            BusinessSetting::setValue('product_approval_datas', $request->input('product_approval_datas'));
+        }
+
+        if ($this->wantsRawJson($request)) {
+            return response()->json(['ok' => true, 'message' => 'Store settings updated successfully.']);
+        }
+
+        return back()->with('success', 'Store settings updated successfully.');
+    }
+
+    public function updateCustomerSetup(Request $request): RedirectResponse|JsonResponse
+    {
+        $request->validate([
+            'loyalty_point_exchange_rate' => ['nullable', 'numeric', 'min:0'],
+            'loyalty_point_item_purchase_point' => ['nullable', 'numeric', 'min:0'],
+            'loyalty_point_minimum_point' => ['nullable', 'numeric', 'min:0'],
+            'ref_earning_exchange_rate' => ['nullable', 'numeric', 'min:0'],
+            'new_customer_discount_amount' => ['nullable', 'numeric', 'min:0'],
+            'new_customer_discount_amount_type' => ['nullable', 'string', 'in:percentage,amount'],
+            'new_customer_discount_amount_validity' => ['nullable', 'integer', 'min:0', 'max:999'],
+            'new_customer_discount_validity_type' => ['nullable', 'string', 'in:day,month,year'],
+        ]);
+
+        foreach (self::CUSTOMER_KEYS as $key) {
+            if ($request->has($key)) {
+                BusinessSetting::setValue($key, $request->input($key) ?? '0');
+            }
+        }
+
+        if ($this->wantsRawJson($request)) {
+            return response()->json(['ok' => true, 'message' => 'Customer settings updated successfully.']);
+        }
+
+        return back()->with('success', 'Customer settings updated successfully.');
+    }
+
+    public function updatePrioritySetup(Request $request): RedirectResponse|JsonResponse
+    {
+        foreach (self::PRIORITY_FLAG_KEYS as $key) {
+            if ($request->has($key)) {
+                BusinessSetting::setValue($key, $request->input($key) ? '1' : '0');
+            }
+        }
+
+        $items = $request->input('priorities', []);
+        if (is_array($items)) {
+            foreach ($items as $row) {
+                if (! empty($row['name']) && ! empty($row['type'])) {
+                    PriorityList::query()->updateOrCreate(
+                        ['name' => (string) $row['name'], 'type' => (string) $row['type']],
+                        ['value' => (string) ($row['value'] ?? 'latest')]
+                    );
+                }
+            }
+        }
+
+        if ($this->wantsRawJson($request)) {
+            return response()->json(['ok' => true, 'message' => 'Priority sorting setup updated successfully.']);
+        }
+
+        return back()->with('success', 'Priority sorting setup updated successfully.');
+    }
+
+    public function updateDisbursementSetup(Request $request): RedirectResponse|JsonResponse
+    {
+        $request->validate([
+            'disbursement_type' => ['required', 'string', 'in:manual,automated'],
+            'store_disbursement_time_period' => ['nullable', 'string', 'in:daily,weekly,monthly'],
+            'dm_disbursement_time_period' => ['nullable', 'string', 'in:daily,weekly,monthly'],
+            'store_disbursement_min_amount' => ['nullable', 'numeric', 'min:0'],
+            'dm_disbursement_min_amount' => ['nullable', 'numeric', 'min:0'],
+            'store_disbursement_waiting_time' => ['nullable', 'integer', 'min:0'],
+            'dm_disbursement_waiting_time' => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        foreach (self::DISBURSEMENT_KEYS as $key) {
+            if ($request->has($key)) {
+                BusinessSetting::setValue($key, $request->input($key) ?? '');
+            }
+        }
+
+        if ($this->wantsRawJson($request)) {
+            return response()->json(['ok' => true, 'message' => 'Disbursement settings updated successfully.']);
+        }
+
+        return back()->with('success', 'Disbursement settings updated successfully.');
+    }
+
     public function orderSetup(): Response
     {
         return $this->renderBusinessPage('order');
@@ -167,12 +417,23 @@ class BusinessSettingsController extends Controller
             'order_confirmation_model' => ['nullable', 'string', 'in:store,deliveryman'],
             'partial_payment_method' => ['nullable', 'string', 'in:cod,digital_payment,both'],
             'slot_duration' => ['nullable', 'integer', 'min:5', 'max:1440'],
+            'schedule_order_slot_duration' => ['nullable', 'integer', 'min:0', 'max:1440'],
+            'schedule_order_slot_duration_time_format' => ['nullable', 'string', 'in:min,hour'],
+            'order_notification_type' => ['nullable', 'string', 'in:firebase,manual'],
         ]);
 
         foreach (self::ORDER_KEYS as $key) {
             if ($request->has($key)) {
                 BusinessSetting::setValue($key, $request->input($key) ?? '0');
             }
+        }
+
+        if ($request->has('extra_packaging_data')) {
+            BusinessSetting::setValue('extra_packaging_data', $request->input('extra_packaging_data'));
+        }
+
+        if ($request->has('product_bundle_modules')) {
+            BusinessSetting::setValue('product_bundle_modules', $request->input('product_bundle_modules'));
         }
 
         if ($this->wantsRawJson($request)) {
@@ -934,9 +1195,24 @@ class BusinessSettingsController extends Controller
         $allKeys = array_unique(array_merge(
             self::BUSINESS_KEYS,
             self::ORDER_KEYS,
+            self::VENDOR_KEYS,
+            self::STORE_KEYS,
+            self::CUSTOMER_KEYS,
+            self::DISBURSEMENT_KEYS,
+            self::PRIORITY_FLAG_KEYS,
             self::DM_ALLOWED_KEYS,
             self::DISABLED_DM_APP_KEYS,
-            ['default_location', 'logo', 'icon']
+            [
+                'default_location',
+                'logo',
+                'icon',
+                'cash_on_delivery',
+                'digital_payment',
+                'product_approval_datas',
+                'extra_packaging_data',
+                'product_bundle_modules',
+                'maintenance_mode_data',
+            ]
         ));
 
         $values = BusinessSetting::query()->whereIn('key', $allKeys)->pluck('value', 'key');
@@ -946,10 +1222,46 @@ class BusinessSettingsController extends Controller
             $values[$disabledKey] = '0';
         }
 
+        $logoVal = (string) ($values->get('logo') ?? '');
+        $iconVal = (string) ($values->get('icon') ?? '');
+        $logoUrl = $logoVal !== '' ? FileStorage::url('business', $logoVal) : '/images/dawood-logo.webp';
+        $iconUrl = $iconVal !== '' ? FileStorage::url('business', $iconVal) : null;
+
+        $timezones = collect(timezone_identifiers_list())->map(function (string $tz) {
+            $dt = new \DateTime('now', new \DateTimeZone($tz));
+            $offset = $dt->getOffset();
+            $hours = intdiv($offset, 3600);
+            $minutes = abs((int) (($offset % 3600) / 60));
+            $sign = $hours >= 0 ? '+' : '-';
+
+            return [
+                'value' => $tz,
+                'label' => sprintf('(GMT%s%02d:%02d) %s', $sign, abs($hours), $minutes, $tz),
+            ];
+        })->values()->all();
+
+        $digitalGatewaysCount = Setting::query()->where('settings_type', 'payment_config')->where('is_active', 1)->count();
+        $offlineMethodsCount = OfflinePaymentMethod::query()->where('status', 1)->count();
+
+        $priorityValues = PriorityList::query()->get(['name', 'type', 'value'])
+            ->mapWithKeys(fn ($row) => [$row->name.'|'.$row->type => $row->value])
+            ->all();
+
         return Inertia::render('Settings/Business', [
             'activeTab' => $tab,
             'settings' => $values,
             'currencies' => Currency::query()->orderBy('currency_code')->get(['id', 'country', 'currency_code', 'currency_symbol', 'exchange_rate']),
+            'timezones' => $timezones,
+            'logoUrl' => $logoUrl,
+            'iconUrl' => $iconUrl,
+            'paymentCounts' => [
+                'digital' => $digitalGatewaysCount,
+                'offline' => $offlineMethodsCount,
+            ],
+            'cancelReasons' => OrderCancelReason::query()->orderByDesc('id')->get(),
+            'refundReasons' => RefundReason::query()->orderByDesc('id')->get(),
+            'automatedMessages' => AutomatedMessage::query()->orderByDesc('id')->get(),
+            'priorityValues' => $priorityValues,
             'disabledDmAppKeys' => self::DISABLED_DM_APP_KEYS,
         ]);
     }
