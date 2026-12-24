@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\Zone;
 
 use App\Http\Controllers\Controller;
+use App\Models\BusinessSetting;
 use App\Models\Module;
 use App\Models\Zone;
 use Illuminate\Http\JsonResponse;
@@ -57,10 +58,34 @@ class ZoneController extends Controller
             return $zone;
         });
 
+        $existingZonePolygons = Zone::query()
+            ->when($admin && $admin->zone_id !== null, fn ($q) => $q->whereKey($admin->zone_id))
+            ->tap(fn ($q) => $this->selectGeoJsonColumn($q))
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Zone $z) => [
+                'id' => $z->id,
+                'name' => $z->name,
+                'points' => $this->geoJsonToLatLngPoints($this->extractGeoJson($z)),
+            ])
+            ->values()
+            ->all();
+
+        $defaultLocation = json_decode((string) BusinessSetting::getValue('default_location', ''), true);
+        $defaultLat = is_numeric($defaultLocation['lat'] ?? null) ? (float) $defaultLocation['lat'] : 1.3318;
+        $defaultLng = is_numeric($defaultLocation['lng'] ?? null) ? (float) $defaultLocation['lng'] : 103.8673;
+
         return Inertia::render('Logistics/Zones', [
             'zones' => $zones,
             'modules' => Module::query()->orderBy('id')->get(['id', 'module_name', 'module_type', 'status']),
             'filters' => ['search' => $search],
+            'mapConfig' => [
+                'map_api_key' => trim((string) BusinessSetting::getValue('map_api_key', '')),
+                'map_id' => trim((string) BusinessSetting::getValue('map_id', '')),
+                'default_lat' => $defaultLat,
+                'default_lng' => $defaultLng,
+            ],
+            'existingZonePolygons' => $existingZonePolygons,
         ]);
     }
 

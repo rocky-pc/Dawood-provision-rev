@@ -1,5 +1,11 @@
 import { Compass, LocateFixed, Maximize2, Minimize2, Minus, Plus, Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+    loadGoogleMapsScript,
+    type GoogleMapsLatLng,
+    type GoogleMapsMapInstance,
+    type GoogleMapsMarkerInstance,
+} from '@/lib/googleMaps';
 
 interface LocationMapPickerProps {
     latitude: string;
@@ -7,79 +13,6 @@ interface LocationMapPickerProps {
     mapApiKey?: string;
     mapId?: string;
     onChange: (lat: string, lng: string, label?: string) => void;
-}
-
-interface GoogleMapsLatLng {
-    lat: () => number;
-    lng: () => number;
-}
-
-interface GoogleMapsGeocoderResult {
-    formatted_address?: string;
-    geometry?: {
-        location?: GoogleMapsLatLng;
-    };
-}
-
-interface GoogleMapsPlaceResult {
-    name?: string;
-    formatted_address?: string;
-    geometry?: {
-        location?: GoogleMapsLatLng;
-        viewport?: unknown;
-    };
-}
-
-interface GoogleMapsMapInstance {
-    panTo: (pos: { lat: number; lng: number } | GoogleMapsLatLng) => void;
-    fitBounds: (bounds: unknown) => void;
-    setCenter: (pos: { lat: number; lng: number } | GoogleMapsLatLng) => void;
-    setZoom: (zoom: number) => void;
-    getBounds: () => unknown;
-    addListener: (event: string, cb: (...args: unknown[]) => void) => { remove: () => void };
-    controls: Record<number, { push: (el: HTMLElement) => void }>;
-}
-
-interface GoogleMapsMarkerInstance {
-    setPosition: (pos: { lat: number; lng: number } | GoogleMapsLatLng) => void;
-    setMap: (map: GoogleMapsMapInstance | null) => void;
-    getPosition: () => GoogleMapsLatLng | null;
-    addListener: (event: string, cb: () => void) => { remove: () => void };
-}
-
-interface GoogleMapsSearchBoxInstance {
-    setBounds: (bounds: unknown) => void;
-    getPlaces: () => GoogleMapsPlaceResult[] | undefined;
-    addListener: (event: string, cb: () => void) => { remove: () => void };
-}
-
-interface GoogleMapsApi {
-    maps: {
-        Map: new (el: HTMLElement, opts: Record<string, unknown>) => GoogleMapsMapInstance;
-        Marker: new (opts: Record<string, unknown>) => GoogleMapsMarkerInstance;
-        Geocoder: new () => {
-            geocode: (
-                req: { location?: { lat: number; lng: number }; address?: string },
-                cb: (results: GoogleMapsGeocoderResult[] | null, status: string) => void,
-            ) => void;
-        };
-        ControlPosition: {
-            TOP_LEFT: number;
-            TOP_CENTER: number;
-        };
-        places?: {
-            SearchBox?: new (input: HTMLInputElement) => GoogleMapsSearchBoxInstance;
-        };
-    };
-}
-
-declare global {
-    interface Window {
-        google?: GoogleMapsApi;
-        gm_authFailure?: () => void;
-        __dawoodGoogleMapsPromise?: Promise<GoogleMapsApi>;
-        __dawoodGoogleMapsKey?: string;
-    }
 }
 
 const SINGAPORE_PRESETS: Array<{ name: string; lat: number; lng: number }> = [
@@ -90,51 +23,6 @@ const SINGAPORE_PRESETS: Array<{ name: string; lat: number; lng: number }> = [
     { name: 'Tampines Mall', lat: 1.3525, lng: 103.9447 },
     { name: 'Jurong East', lat: 1.3329, lng: 103.7436 },
 ];
-
-function loadGoogleMapsScript(apiKey: string): Promise<GoogleMapsApi> {
-    if (typeof window === 'undefined') {
-        return Promise.reject(new Error('Window unavailable'));
-    }
-
-    if (window.google?.maps?.Map && window.__dawoodGoogleMapsKey === apiKey) {
-        return Promise.resolve(window.google);
-    }
-
-    if (window.__dawoodGoogleMapsPromise && window.__dawoodGoogleMapsKey === apiKey) {
-        return window.__dawoodGoogleMapsPromise;
-    }
-
-    window.__dawoodGoogleMapsKey = apiKey;
-    window.__dawoodGoogleMapsPromise = new Promise<GoogleMapsApi>((resolve, reject) => {
-        const existingScript = document.querySelector<HTMLScriptElement>('script[data-dawood-gmaps="1"]');
-        if (existingScript) {
-            existingScript.remove();
-        }
-
-        const prevAuthFailure = window.gm_authFailure;
-        window.gm_authFailure = () => {
-            if (typeof prevAuthFailure === 'function') prevAuthFailure();
-            reject(new Error('Google Maps authentication failed'));
-        };
-
-        const script = document.createElement('script');
-        script.dataset.dawoodGmaps = '1';
-        script.async = true;
-        script.defer = true;
-        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places&v=weekly`;
-        script.onload = () => {
-            if (window.google?.maps?.Map) {
-                resolve(window.google);
-            } else {
-                reject(new Error('Google Maps SDK failed to initialize'));
-            }
-        };
-        script.onerror = () => reject(new Error('Unable to load Google Maps JS API'));
-        document.head.appendChild(script);
-    });
-
-    return window.__dawoodGoogleMapsPromise;
-}
 
 function latLngToTile(lat: number, lng: number, zoom: number) {
     const n = 2 ** zoom;

@@ -4,19 +4,30 @@ import {
     AlertTriangle,
     Boxes,
     CheckCircle2,
+    ChevronDown,
+    Code2,
     Download,
-    Globe2,
+    Hand,
+    Info,
     Layers,
+    Lightbulb,
+    Map as MapIcon,
     MapPin,
     Pencil,
-    Plus,
+    Pentagon,
+    RotateCcw,
+    Search,
     Trash2,
     X,
 } from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+    ZonePolygonMap,
+    type ExistingZoneOverlay,
+    type LatLngPoint,
+} from '@/components/settings/ZonePolygonMap';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { DataTable, type ColumnDef } from '@/components/ui/DataTable';
-import { FormField, FormSection } from '@/components/ui/FormSection';
 import { StatusToggle } from '@/components/ui/StatusToggle';
 import { useToast } from '@/components/ui/ToastProvider';
 import { AdminShell } from '@/layouts/AdminShell';
@@ -57,6 +68,7 @@ interface ZoneRow {
     deliverymen_count?: number;
     areas_count?: number;
     zip_codes_count?: number;
+    created_at?: string | null;
     modules?: ZoneModulePivot[];
     readiness?: ZoneReadinessInfo;
     readiness_gaps?: string[];
@@ -75,24 +87,14 @@ interface ZonesPageProps {
     filters?: {
         search?: string;
     };
+    mapConfig?: {
+        map_api_key?: string;
+        map_id?: string;
+        default_lat?: number;
+        default_lng?: number;
+    };
+    existingZonePolygons?: ExistingZoneOverlay[];
 }
-
-const DEFAULT_SG_GEOJSON = JSON.stringify(
-    {
-        type: 'Polygon',
-        coordinates: [
-            [
-                [103.845, 1.318],
-                [103.892, 1.318],
-                [103.892, 1.352],
-                [103.845, 1.352],
-                [103.845, 1.318],
-            ],
-        ],
-    },
-    null,
-    2,
-);
 
 const GAP_LABELS: Record<string, string> = {
     module: 'No Module Connected',
@@ -125,115 +127,97 @@ function extractAxiosError(err: unknown, fallback: string): string {
     return err instanceof Error ? err.message : fallback;
 }
 
-function serializeCoordinates(raw: unknown): string {
-    if (!raw) return DEFAULT_SG_GEOJSON;
+function parseGeoJsonToLatLng(raw: unknown): LatLngPoint[] {
+    let parsed: unknown = raw;
     if (typeof raw === 'string') {
         try {
-            return JSON.stringify(JSON.parse(raw), null, 2);
+            parsed = JSON.parse(raw);
         } catch {
-            return raw;
+            return [];
         }
     }
-    try {
-        return JSON.stringify(raw, null, 2);
-    } catch {
-        return DEFAULT_SG_GEOJSON;
+    if (!parsed || typeof parsed !== 'object') return [];
+
+    const obj = parsed as {
+        type?: string;
+        geometry?: { type?: string; coordinates?: unknown };
+        coordinates?: unknown;
+    };
+    const geom = obj.type === 'Feature' && obj.geometry ? obj.geometry : obj;
+
+    let ring: unknown[] = [];
+    if (geom.type === 'Polygon' && Array.isArray(geom.coordinates) && Array.isArray(geom.coordinates[0])) {
+        ring = geom.coordinates[0] as unknown[];
+    } else if (
+        geom.type === 'MultiPolygon' &&
+        Array.isArray(geom.coordinates) &&
+        Array.isArray(geom.coordinates[0]) &&
+        Array.isArray((geom.coordinates[0] as unknown[])[0])
+    ) {
+        ring = (geom.coordinates[0] as unknown[])[0] as unknown[];
+    } else if (Array.isArray(parsed)) {
+        ring = parsed as unknown[];
     }
+
+    const pts = ring
+        .filter((pt): pt is [number, number] => Array.isArray(pt) && pt.length >= 2 && typeof pt[0] === 'number' && typeof pt[1] === 'number')
+        .map(([lng, lat]) => ({ lat, lng }));
+
+    if (pts.length >= 4) {
+        const first = pts[0];
+        const last = pts[pts.length - 1];
+        if (Math.abs(first.lat - last.lat) < 1e-6 && Math.abs(first.lng - last.lng) < 1e-6) {
+            return pts.slice(0, -1);
+        }
+    }
+
+    return pts;
 }
 
-function parsePolygonRing(rawText: string): Array<[number, number]> {
-    try {
-        const parsed = JSON.parse(rawText) as {
-            type?: string;
-            geometry?: { type?: string; coordinates?: unknown };
-            coordinates?: unknown;
-        };
-        const geom = parsed.type === 'Feature' && parsed.geometry ? parsed.geometry : parsed;
-        if (geom.type === 'Polygon' && Array.isArray(geom.coordinates) && Array.isArray(geom.coordinates[0])) {
-            return (geom.coordinates[0] as unknown[])
-                .filter((pt): pt is [number, number] => Array.isArray(pt) && pt.length >= 2 && typeof pt[0] === 'number' && typeof pt[1] === 'number')
-                .map(([lng, lat]) => [lng, lat]);
-        }
-        if (
-            geom.type === 'MultiPolygon' &&
-            Array.isArray(geom.coordinates) &&
-            Array.isArray(geom.coordinates[0]) &&
-            Array.isArray((geom.coordinates[0] as unknown[])[0])
-        ) {
-            return ((geom.coordinates[0] as unknown[])[0] as unknown[])
-                .filter((pt): pt is [number, number] => Array.isArray(pt) && pt.length >= 2 && typeof pt[0] === 'number' && typeof pt[1] === 'number')
-                .map(([lng, lat]) => [lng, lat]);
-        }
-        if (Array.isArray(parsed)) {
-            return parsed
-                .filter((pt): pt is [number, number] => Array.isArray(pt) && pt.length >= 2 && typeof pt[0] === 'number' && typeof pt[1] === 'number')
-                .map(([lng, lat]) => [lng, lat]);
-        }
-    } catch {
-        // invalid json
-    }
-    return [];
+function pointsToGeoJsonString(points: LatLngPoint[]): string {
+    if (points.length < 3) return '';
+    const ring = points.map((p) => [Number(p.lng.toFixed(6)), Number(p.lat.toFixed(6))]);
+    ring.push([Number(points[0].lng.toFixed(6)), Number(points[0].lat.toFixed(6))]);
+    return JSON.stringify({
+        type: 'Polygon',
+        coordinates: [ring],
+    });
 }
 
-function PolygonPreview({ raw }: { raw: string }) {
-    const ring = useMemo(() => parsePolygonRing(raw), [raw]);
-
-    if (ring.length < 3) {
-        return (
-            <div className="flex h-44 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-xs text-slate-500">
-                Enter valid GeoJSON Polygon with at least 3 vertices to preview shape
-            </div>
-        );
-    }
-
-    const lngs = ring.map((p) => p[0]);
-    const lats = ring.map((p) => p[1]);
-    const minLng = Math.min(...lngs);
-    const maxLng = Math.max(...lngs);
-    const minLat = Math.min(...lats);
-    const maxLat = Math.max(...lats);
-    const spanLng = Math.max(0.0001, maxLng - minLng);
-    const spanLat = Math.max(0.0001, maxLat - minLat);
-
-    const pointsAttr = ring
-        .map(([lng, lat]) => {
-            const x = 16 + ((lng - minLng) / spanLng) * 268;
-            const y = 144 - ((lat - minLat) / spanLat) * 128;
-            return `${x.toFixed(1)},${y.toFixed(1)}`;
-        })
-        .join(' ');
-
-    return (
-        <div className="rounded-lg border border-slate-200 bg-slate-900 p-3">
-            <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-300">
-                <span className="font-medium">GeoJSON Boundary Preview ({ring.length} vertices)</span>
-                <span className="tabular-nums text-slate-400">
-                    {minLat.toFixed(4)}°N–{maxLat.toFixed(4)}°N, {minLng.toFixed(4)}°E–{maxLng.toFixed(4)}°E
-                </span>
-            </div>
-            <svg viewBox="0 0 300 160" className="h-36 w-full rounded bg-slate-950/60">
-                <polygon points={pointsAttr} fill="rgba(15, 118, 110, 0.35)" stroke="#14b8a6" strokeWidth="2" />
-                {ring.map(([lng, lat], idx) => {
-                    const x = 16 + ((lng - minLng) / spanLng) * 268;
-                    const y = 144 - ((lat - minLat) / spanLat) * 128;
-                    return <circle key={idx} cx={x} cy={y} r="3" fill="#5eead4" />;
-                })}
-            </svg>
-        </div>
-    );
+function formatDateBadge(iso?: string | null): string {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '—';
+    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-function ZonesContent({ zones, modules, readiness, platformPayments, filters }: ZonesPageProps) {
+function ZonesContent({
+    zones,
+    modules,
+    readiness,
+    platformPayments,
+    filters,
+    mapConfig,
+    existingZonePolygons = [],
+}: ZonesPageProps) {
     const toast = useToast();
+    const formCardRef = useRef<HTMLDivElement>(null);
+
     const [search, setSearch] = useState(filters?.search ?? '');
     const [deleteId, setDeleteId] = useState<number | null>(null);
+    const [exportMenuOpen, setExportMenuOpen] = useState(false);
+    const [demoModalOpen, setDemoModalOpen] = useState(false);
+    const [showRawGeoJson, setShowRawGeoJson] = useState(false);
 
-    // GeoJSON Editor Modal State
-    const [editorOpen, setEditorOpen] = useState(false);
+    // Inline Add / Edit Zone State (matching Adminv4.3 Zone Setup)
+    const [langTab, setLangTab] = useState<'default' | 'en'>('default');
     const [editingZone, setEditingZone] = useState<ZoneRow | null>(null);
     const [zoneName, setZoneName] = useState('');
     const [displayName, setDisplayName] = useState('');
-    const [coordinatesJson, setCoordinatesJson] = useState(DEFAULT_SG_GEOJSON);
+    const [drawnPoints, setDrawnPoints] = useState<LatLngPoint[]>([]);
+    const [polygonClosed, setPolygonClosed] = useState(false);
+    const [rawGeoJsonDraft, setRawGeoJsonDraft] = useState('');
+    const [focusSequence, setFocusSequence] = useState(0);
     const [formErrors, setFormErrors] = useState<Record<string, string>>({});
     const [savingZone, setSavingZone] = useState(false);
 
@@ -247,6 +231,15 @@ function ZonesContent({ zones, modules, readiness, platformPayments, filters }: 
     const [codLimits, setCodLimits] = useState<Record<number, string>>({});
     const [savingConnect, setSavingConnect] = useState(false);
 
+    const derivedExistingZones = useMemo<ExistingZoneOverlay[]>(() => {
+        if (existingZonePolygons.length > 0) return existingZonePolygons;
+        return zones.data.map((z) => ({
+            id: z.id,
+            name: z.name,
+            points: parseGeoJsonToLatLng(z.geojson ?? z.coordinates),
+        }));
+    }, [existingZonePolygons, zones.data]);
+
     const resolveReadiness = (row: ZoneRow): ZoneReadinessInfo => {
         const fromMap = readiness?.[row.id];
         if (fromMap) return fromMap;
@@ -256,32 +249,66 @@ function ZonesContent({ zones, modules, readiness, platformPayments, filters }: 
         return { ready, gaps };
     };
 
-    const openCreateModal = () => {
+    const handlePolygonChange = (nextPts: LatLngPoint[], nextClosed: boolean) => {
+        setDrawnPoints(nextPts);
+        setPolygonClosed(nextClosed);
+        setRawGeoJsonDraft(nextClosed && nextPts.length >= 3 ? pointsToGeoJsonString(nextPts) : '');
+        if (nextClosed && nextPts.length >= 3) {
+            setFormErrors((prev) => {
+                const copy = { ...prev };
+                delete copy.coordinates;
+                return copy;
+            });
+        }
+    };
+
+    const applyRawGeoJson = () => {
+        const pts = parseGeoJsonToLatLng(rawGeoJsonDraft);
+        if (pts.length < 3) {
+            toast.error('Invalid GeoJSON', 'Provide a Polygon with at least 3 [lng, lat] vertices.');
+            return;
+        }
+        setDrawnPoints(pts);
+        setPolygonClosed(true);
+        setFocusSequence((n) => n + 1);
+        toast.success('Boundary loaded', `${pts.length} vertices plotted on the map.`);
+    };
+
+    const resetZoneForm = () => {
         setEditingZone(null);
         setZoneName('');
         setDisplayName('');
-        setCoordinatesJson(DEFAULT_SG_GEOJSON);
+        setDrawnPoints([]);
+        setPolygonClosed(false);
+        setRawGeoJsonDraft('');
         setFormErrors({});
-        setEditorOpen(true);
     };
 
-    const openEditModal = (row: ZoneRow) => {
+    const loadZoneForEdit = (row: ZoneRow) => {
+        const pts = parseGeoJsonToLatLng(row.geojson ?? row.coordinates);
         setEditingZone(row);
         setZoneName(row.name);
         setDisplayName(row.display_name ?? row.name);
-        setCoordinatesJson(serializeCoordinates(row.geojson ?? row.coordinates));
+        setDrawnPoints(pts);
+        setPolygonClosed(pts.length >= 3);
+        setRawGeoJsonDraft(pts.length >= 3 ? pointsToGeoJsonString(pts) : '');
         setFormErrors({});
-        setEditorOpen(true);
+        setFocusSequence((n) => n + 1);
+        formCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
 
     const saveZone = async (e: FormEvent) => {
         e.preventDefault();
         const errors: Record<string, string> = {};
-        if (!zoneName.trim()) errors.name = 'Zone name is required.';
-
-        const ring = parsePolygonRing(coordinatesJson);
-        if (ring.length < 3) {
-            errors.coordinates = 'Provide a valid GeoJSON Polygon with at least 3 [lng, lat] coordinate pairs.';
+        if (!zoneName.trim()) {
+            errors.name = 'Business zone name is required.';
+        }
+        if (!polygonClosed || drawnPoints.length < 3) {
+            errors.coordinates =
+                drawnPoints.length >= 3
+                    ? 'Connect the last dot to the green first dot (or click Close Shape) before saving.'
+                    : 'Click at least 3 points on the map and close the polygon boundary.';
+            toast.warning('Close Polygon First', errors.coordinates);
         }
 
         if (Object.keys(errors).length > 0) {
@@ -289,22 +316,24 @@ function ZonesContent({ zones, modules, readiness, platformPayments, filters }: 
             return;
         }
 
+        const geoJsonString = pointsToGeoJsonString(drawnPoints);
+
         setSavingZone(true);
         setFormErrors({});
         try {
             const payload = {
                 name: zoneName.trim(),
                 display_name: displayName.trim() || zoneName.trim(),
-                coordinates: coordinatesJson,
+                coordinates: geoJsonString,
             };
             if (editingZone) {
                 await axios.post(`/admin/business-settings/zone/edit/${editingZone.id}`, payload);
-                toast.success('Zone updated', `${zoneName} boundary saved.`);
+                toast.success('Zone updated', `${zoneName} boundary updated.`);
             } else {
                 await axios.post('/admin/business-settings/zone/store', payload);
-                toast.success('Zone created', `${zoneName} created. Connect a module and pricing to activate.`);
+                toast.success('Zone created', `${zoneName} created. Connect a module to make it live.`);
             }
-            setEditorOpen(false);
+            resetZoneForm();
             router.reload();
         } catch (err) {
             const message = extractAxiosError(err, 'Failed to save zone.');
@@ -402,87 +431,92 @@ function ZonesContent({ zones, modules, readiness, platformPayments, filters }: 
     const columns: ColumnDef<ZoneRow>[] = [
         {
             id: 'name',
-            header: 'Singapore Zone',
-            accessor: (r) => (
-                <div>
-                    <div className="flex items-center gap-2">
-                        <span className="font-semibold text-slate-900">{r.name}</span>
-                        {r.is_default && (
-                            <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-800 ring-1 ring-teal-600/20">
-                                Default
-                            </span>
+            header: 'Business Zone Name',
+            accessor: (r) => {
+                const readinessInfo = resolveReadiness(r);
+                return (
+                    <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-[#334257]">{r.name}</span>
+                            {r.is_default && (
+                                <span className="rounded-full border border-[#a8d8db] bg-[#e3f1f2] px-2.5 py-0.5 text-[10px] font-semibold text-[#107980]">
+                                    Default
+                                </span>
+                            )}
+                            {!readinessInfo.ready && (
+                                <span
+                                    title={readinessInfo.gaps.map((g) => GAP_LABELS[g] ?? g).join(', ')}
+                                    className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800 ring-1 ring-amber-600/20"
+                                >
+                                    <AlertTriangle className="h-3 w-3 text-amber-600" />
+                                    {GAP_LABELS[readinessInfo.gaps[0] ?? ''] ?? 'Setup incomplete'}
+                                </span>
+                            )}
+                        </div>
+                        {r.display_name && (
+                            <p className="mt-0.5 text-xs text-[#7a879b]">{r.display_name}</p>
                         )}
                     </div>
-                    {r.display_name && r.display_name !== r.name && (
-                        <p className="text-xs text-slate-500">Display: {r.display_name}</p>
-                    )}
-                    <p className="mt-0.5 text-[11px] text-slate-400 tabular-nums">
-                        {r.areas_count ?? 0} areas · {r.zip_codes_count ?? 0} postal codes · {r.stores_count ?? 0} stores · {r.deliverymen_count ?? 0} riders
-                    </p>
-                </div>
-            ),
+                );
+            },
         },
         {
             id: 'modules',
-            header: 'Connected Modules',
+            header: 'Modules',
             accessor: (r) =>
                 r.modules && r.modules.length > 0 ? (
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap gap-1.5">
                         {r.modules.map((m) => (
                             <span
                                 key={m.id}
-                                className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                                className="inline-flex items-center rounded-[5px] bg-[#f1f4f8] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#4f5a54]"
                             >
                                 {m.module_name}
                             </span>
                         ))}
                     </div>
                 ) : (
-                    <span className="text-xs italic text-slate-400">No modules linked</span>
+                    <button
+                        type="button"
+                        onClick={() => openConnectModal(r)}
+                        className="text-xs font-medium text-[#107980] hover:underline"
+                    >
+                        + Connect module
+                    </button>
                 ),
         },
         {
-            id: 'readiness',
-            header: 'Z3 Readiness',
-            accessor: (r) => {
-                const info = resolveReadiness(r);
-                if (info.ready) {
-                    return (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 ring-1 ring-inset ring-emerald-600/20">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                            Ready
-                        </span>
-                    );
-                }
-                return (
-                    <div className="flex flex-wrap gap-1">
-                        {info.gaps.map((gap) => (
-                            <span
-                                key={gap}
-                                className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20"
-                            >
-                                <AlertTriangle className="h-3 w-3 text-amber-600" />
-                                {GAP_LABELS[gap] ?? gap}
-                            </span>
-                        ))}
-                    </div>
-                );
-            },
+            id: 'stores_count',
+            header: 'Vendors',
+            align: 'center',
+            accessor: (r) => (
+                <span className="inline-flex min-w-[44px] items-center justify-center rounded-full border border-[#bce4e6] bg-[#e3f1f2]/70 px-3 py-0.5 text-xs font-semibold text-[#107980] tabular-nums">
+                    {r.stores_count ?? 0}
+                </span>
+            ),
         },
         {
-            id: 'payments',
-            header: 'Payments',
+            id: 'deliverymen_count',
+            header: 'Deliverymen',
+            align: 'center',
             accessor: (r) => (
-                <div className="flex flex-wrap gap-1 text-[11px]">
-                    {r.cash_on_delivery && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">COD</span>}
-                    {r.digital_payment && <span className="rounded bg-sky-50 px-1.5 py-0.5 text-sky-700">Digital</span>}
-                    {r.offline_payment && <span className="rounded bg-violet-50 px-1.5 py-0.5 text-violet-700">Offline</span>}
-                </div>
+                <span className="inline-flex min-w-[44px] items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-0.5 text-xs font-semibold text-emerald-700 tabular-nums">
+                    {r.deliverymen_count ?? 0}
+                </span>
+            ),
+        },
+        {
+            id: 'created_at',
+            header: 'Created At',
+            accessor: (r) => (
+                <span className="text-xs font-medium text-[#4f5a54] tabular-nums">
+                    {formatDateBadge(r.created_at)}
+                </span>
             ),
         },
         {
             id: 'status',
-            header: 'Active',
+            header: 'Status',
             align: 'center',
             accessor: (r) => (
                 <StatusToggle
@@ -494,23 +528,23 @@ function ZonesContent({ zones, modules, readiness, platformPayments, filters }: 
         },
         {
             id: 'actions',
-            header: 'Actions',
+            header: 'Action',
             align: 'right',
             accessor: (r) => (
                 <div className="inline-flex items-center gap-1.5">
                     <button
                         type="button"
                         onClick={() => openConnectModal(r)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1.5 text-xs font-medium text-teal-800 hover:bg-teal-100"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] border border-[#dce3ea] bg-white text-[#4f5a54] hover:border-[#107980] hover:text-[#107980]"
+                        title="Connect business modules & payment methods"
                     >
                         <Boxes className="h-3.5 w-3.5" />
-                        Connect Module
                     </button>
                     <button
                         type="button"
-                        onClick={() => openEditModal(r)}
-                        className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
-                        title="Edit Zone & GeoJSON Polygon"
+                        onClick={() => loadZoneForEdit(r)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] border border-[#dce3ea] bg-white text-[#4f5a54] hover:border-[#107980] hover:text-[#107980]"
+                        title="Edit Zone & Redraw Polygon on Map"
                     >
                         <Pencil className="h-3.5 w-3.5" />
                     </button>
@@ -518,7 +552,7 @@ function ZonesContent({ zones, modules, readiness, platformPayments, filters }: 
                         type="button"
                         disabled={Boolean(r.is_default)}
                         onClick={() => setDeleteId(r.id)}
-                        className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 disabled:opacity-40"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[7px] border border-[#dce3ea] bg-white text-rose-600 hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"
                         title={r.is_default ? 'Default zone cannot be deleted' : 'Delete Zone'}
                     >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -530,151 +564,353 @@ function ZonesContent({ zones, modules, readiness, platformPayments, filters }: 
 
     return (
         <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-                <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-teal-50 text-teal-700">
-                        <Globe2 className="h-5 w-5" />
-                    </div>
-                    <div>
-                        <p className="text-sm font-semibold text-slate-900">Z3 Zone Activation Gate</p>
-                        <p className="text-xs text-slate-500">
-                            A zone can only be activated when at least one connected module has both an active Delivery Rule and an active ETA Configuration.
-                        </p>
-                    </div>
-                </div>
-                <div className="flex items-center gap-2">
-                    <a
-                        href="/admin/business-settings/zone/export/xlsx"
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                    >
-                        <Download className="h-3.5 w-3.5" />
-                        Export XLSX
-                    </a>
-                    <button
-                        type="button"
-                        onClick={openCreateModal}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800"
-                    >
-                        <Plus className="h-4 w-4" />
-                        New Zone & Polygon
-                    </button>
-                </div>
+            {/* Admin Info Callout Banner (exact Adminv4.3 match) */}
+            <div className="flex items-start gap-2.5 rounded-[10px] border border-[#f5e3b3] bg-[#fff8e6] px-4 py-3 text-[13px] text-[#5e512e]">
+                <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-[#107980]" />
+                <span>
+                    A new zone stays invisible to customers until a module is connected to it. Use the connect module
+                    action on the zone&apos;s row to choose what it sells and deliver its first order.
+                </span>
             </div>
 
-            <DataTable
-                columns={columns}
-                data={zones.data}
-                search={{
-                    value: search,
-                    placeholder: 'Search Singapore zone name...',
-                    onChange: (val) => {
-                        setSearch(val);
-                        router.get('/admin/business-settings/zone', { search: val }, { preserveState: true, replace: true });
-                    },
-                }}
-                pagination={{
-                    currentPage: zones.current_page,
-                    perPage: zones.per_page,
-                    total: zones.total,
-                    lastPage: zones.last_page,
-                    onPageChange: (p) => router.get('/admin/business-settings/zone', { page: p, search }, { preserveState: true }),
-                }}
-                emptyState={{
-                    icon: <MapPin className="h-8 w-8" />,
-                    title: 'No zones configured',
-                    description: 'Create a Singapore coverage zone with a GeoJSON polygon boundary.',
-                }}
-            />
-
-            {/* GeoJSON Polygon Editor Modal */}
-            {editorOpen && (
-                <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-                    <div className="w-full max-w-2xl rounded-xl border border-slate-200 bg-white shadow-xl overflow-hidden max-h-[92vh] flex flex-col">
-                        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-                            <div>
-                                <h2 className="text-base font-semibold text-slate-900">
-                                    {editingZone ? `Edit Zone: ${editingZone.name}` : 'Create Singapore Coverage Zone'}
-                                </h2>
-                                <p className="text-xs text-slate-500">Define zone display metadata and GeoJSON polygon coordinates.</p>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setEditorOpen(false)}
-                                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                            >
-                                <X className="h-4 w-4" />
-                            </button>
+            {/* Inline Add New Zone / Edit Zone Card with Google Maps Polygon Drawing */}
+            <div ref={formCardRef} className="rounded-[12px] border border-[#eaeeec] bg-white shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eaeeec] px-5 py-4">
+                    <div className="flex items-center gap-3">
+                        <div className="grid h-10 w-10 place-items-center rounded-[10px] bg-[#e3f1f2] text-[#107980]">
+                            <MapIcon className="h-5 w-5" />
                         </div>
+                        <div>
+                            <h2 className="text-[15px] font-semibold text-[#334257]">
+                                {editingZone ? `Edit Zone — ${editingZone.name}` : 'Add New Zone'}
+                            </h2>
+                            <p className="text-xs text-[#7a879b]">
+                                Name the zone, then draw its boundary on the map.
+                            </p>
+                        </div>
+                    </div>
 
-                        <form onSubmit={saveZone} className="overflow-y-auto p-5 space-y-4">
-                            <FormSection title="Zone Details" columns={2}>
-                                <FormField name="zone_name" label="Zone Name" required error={formErrors.name}>
-                                    <input
-                                        id="zone_name"
-                                        type="text"
-                                        value={zoneName}
-                                        onChange={(e) => setZoneName(e.target.value)}
-                                        placeholder="e.g. Potong Pasir & Central SG"
-                                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
-                                    />
-                                </FormField>
-                                <FormField name="display_name" label="Customer Display Name">
-                                    <input
-                                        id="display_name"
-                                        type="text"
-                                        value={displayName}
-                                        onChange={(e) => setDisplayName(e.target.value)}
-                                        placeholder="e.g. Central Singapore"
-                                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
-                                    />
-                                </FormField>
-                            </FormSection>
+                    <button
+                        type="button"
+                        onClick={() => setDemoModalOpen(true)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#bce4e6] bg-[#e3f1f2]/55 px-3.5 py-1.5 text-xs font-semibold text-[#107980] hover:bg-[#e3f1f2]"
+                    >
+                        View Demo
+                        <Info className="h-3.5 w-3.5" />
+                    </button>
+                </div>
 
-                            <FormSection title="GeoJSON Polygon Coordinates" columns={1}>
-                                <PolygonPreview raw={coordinatesJson} />
-                                <FormField
-                                    name="coordinates"
-                                    label="GeoJSON Polygon / MultiPolygon"
-                                    required
-                                    error={formErrors.coordinates}
-                                    hint="Coordinates follow GeoJSON [longitude, latitude] order. Ring must close on its starting vertex."
-                                >
-                                    <textarea
-                                        id="coordinates"
-                                        rows={8}
-                                        value={coordinatesJson}
-                                        onChange={(e) => setCoordinatesJson(e.target.value)}
-                                        className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-xs focus:border-teal-700 focus:bg-white focus:outline-none"
-                                    />
-                                </FormField>
-                                <div className="flex flex-wrap gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setCoordinatesJson(DEFAULT_SG_GEOJSON)}
-                                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                                    >
-                                        Load Potong Pasir (350137) Sample Polygon
-                                    </button>
-                                </div>
-                            </FormSection>
-
-                            <div className="flex items-center justify-end gap-2 pt-2">
+                <form onSubmit={saveZone}>
+                    <div className="grid grid-cols-1 gap-6 p-5 lg:grid-cols-12">
+                        {/* Left Column: Language Tabs & Zone Names */}
+                        <div className="space-y-4 lg:col-span-5">
+                            <div className="flex items-center gap-5 border-b border-[#eaeeec]">
                                 <button
                                     type="button"
-                                    onClick={() => setEditorOpen(false)}
-                                    className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                                    onClick={() => setLangTab('default')}
+                                    className={`border-b-2 pb-2 text-xs font-semibold transition ${
+                                        langTab === 'default'
+                                            ? 'border-[#107980] text-[#107980]'
+                                            : 'border-transparent text-[#7a879b] hover:text-[#334257]'
+                                    }`}
                                 >
-                                    Cancel
+                                    Default
                                 </button>
                                 <button
-                                    type="submit"
-                                    disabled={savingZone}
-                                    className="rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+                                    type="button"
+                                    onClick={() => setLangTab('en')}
+                                    className={`inline-flex items-center gap-1.5 border-b-2 pb-2 text-xs font-semibold transition ${
+                                        langTab === 'en'
+                                            ? 'border-[#107980] text-[#107980]'
+                                            : 'border-transparent text-[#7a879b] hover:text-[#334257]'
+                                    }`}
                                 >
-                                    {savingZone ? 'Saving...' : editingZone ? 'Save Zone' : 'Create Zone'}
+                                    English
+                                    <span className="rounded bg-[#f1f4f8] px-1.5 py-0.5 text-[10px] font-bold text-[#7a879b]">
+                                        EN
+                                    </span>
                                 </button>
                             </div>
+
+                            <div>
+                                <label
+                                    htmlFor="zone_name"
+                                    className="mb-1.5 block text-[13px] font-medium text-[#334257]"
+                                >
+                                    Business zone name ({langTab === 'default' ? 'Default' : 'EN'}){' '}
+                                    <span className="text-[#e5484d]">*</span>
+                                </label>
+                                <input
+                                    id="zone_name"
+                                    type="text"
+                                    value={zoneName}
+                                    onChange={(e) => setZoneName(e.target.value)}
+                                    placeholder="Write a new business zone name"
+                                    maxLength={191}
+                                    className="w-full rounded-[8px] border border-[#dce3ea] px-3.5 py-2.5 text-sm text-[#334257] placeholder:text-[#98a6b3] focus:border-[#107980] focus:outline-none"
+                                />
+                                {formErrors.name && (
+                                    <p className="mt-1 text-xs text-[#e5484d]">{formErrors.name}</p>
+                                )}
+                            </div>
+
+                            <div>
+                                <label
+                                    htmlFor="display_name"
+                                    className="mb-1.5 block text-[13px] font-medium text-[#334257]"
+                                >
+                                    Display name ({langTab === 'default' ? 'Default' : 'EN'}){' '}
+                                    <span className="text-[#e5484d]">*</span>
+                                </label>
+                                <input
+                                    id="display_name"
+                                    type="text"
+                                    value={displayName}
+                                    onChange={(e) => setDisplayName(e.target.value)}
+                                    placeholder="Write a new display zone name"
+                                    maxLength={191}
+                                    className="w-full rounded-[8px] border border-[#dce3ea] px-3.5 py-2.5 text-sm text-[#334257] placeholder:text-[#98a6b3] focus:border-[#107980] focus:outline-none"
+                                />
+                            </div>
+
+                            {/* Optional Collapsible Raw GeoJSON Drawer for Inspection / Paste */}
+                            <div className="pt-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowRawGeoJson((v) => !v)}
+                                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#7a879b] hover:text-[#107980]"
+                                >
+                                    <Code2 className="h-3.5 w-3.5" />
+                                    {showRawGeoJson ? 'Hide GeoJSON Coordinates' : 'Paste / View GeoJSON Coordinates'}
+                                </button>
+                                {showRawGeoJson && (
+                                    <div className="mt-2 space-y-2 rounded-[8px] border border-[#dce3ea] bg-[#f7f9fb] p-3">
+                                        <textarea
+                                            id="coordinates"
+                                            rows={4}
+                                            value={rawGeoJsonDraft}
+                                            onChange={(e) => setRawGeoJsonDraft(e.target.value)}
+                                            placeholder='{"type":"Polygon","coordinates":[[[103.845,1.318],...]]}'
+                                            className="w-full rounded-[6px] border border-[#dce3ea] bg-white px-2.5 py-1.5 font-mono text-[11px] text-[#334257] focus:border-[#107980] focus:outline-none"
+                                        />
+                                        <div className="flex justify-end">
+                                            <button
+                                                type="button"
+                                                onClick={applyRawGeoJson}
+                                                className="rounded-[6px] bg-[#107980] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#006161]"
+                                            >
+                                                Plot GeoJSON on Map
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Right Column: Interactive Google Map Polygon Drawer */}
+                        <div className="lg:col-span-7">
+                            <div className="mb-1.5">
+                                <span className="block text-[13px] font-medium text-[#334257]">
+                                    Select Area <span className="text-[#e5484d]">*</span>
+                                </span>
+                                <p className="text-xs text-[#7a879b]">
+                                    To select an area click on map and connect the dots together
+                                </p>
+                            </div>
+
+                            <ZonePolygonMap
+                                points={drawnPoints}
+                                closed={polygonClosed}
+                                onPolygonChange={handlePolygonChange}
+                                mapApiKey={mapConfig?.map_api_key ?? ''}
+                                defaultLat={mapConfig?.default_lat ?? 1.3318}
+                                defaultLng={mapConfig?.default_lng ?? 103.8673}
+                                existingZones={derivedExistingZones}
+                                editingZoneId={editingZone?.id ?? null}
+                                focusSequence={focusSequence}
+                            />
+
+                            {formErrors.coordinates && (
+                                <p className="mt-1.5 text-xs text-[#e5484d]">{formErrors.coordinates}</p>
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#eaeeec] bg-[#fafcfc] px-5 py-3.5 rounded-b-[12px]">
+                        {editingZone && (
+                            <button
+                                type="button"
+                                onClick={resetZoneForm}
+                                className="inline-flex h-[38px] items-center justify-center rounded-[8px] border border-[#dce3ea] bg-white px-4 text-xs font-semibold text-[#334257] hover:bg-[#f7f9fb]"
+                            >
+                                Cancel Edit
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={resetZoneForm}
+                            className="inline-flex h-[38px] min-w-[110px] items-center justify-center gap-1.5 rounded-[8px] bg-[#f1f4f8] px-4 text-xs font-semibold text-[#334257] hover:bg-[#e4eaee]"
+                        >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Reset
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={savingZone}
+                            className="inline-flex h-[38px] min-w-[120px] items-center justify-center gap-1.5 rounded-[8px] bg-[#107980] px-5 text-xs font-semibold text-white hover:bg-[#006161] disabled:opacity-50"
+                        >
+                            <CheckCircle2 className="h-4 w-4" />
+                            {savingZone ? 'Saving...' : editingZone ? 'Update Zone' : 'Submit'}
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            {/* Zone List Table Card */}
+            <div className="rounded-[12px] border border-[#eaeeec] bg-white shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eaeeec] px-5 py-4">
+                    <div className="flex items-center gap-2">
+                        <h3 className="text-[15px] font-semibold text-[#334257]">Zone List</h3>
+                        <span className="rounded-full bg-[#f1f4f8] px-2.5 py-0.5 text-xs font-semibold text-[#334257] tabular-nums">
+                            {zones.total}
+                        </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <form
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                router.get(
+                                    '/admin/business-settings/zone',
+                                    { search },
+                                    { preserveState: true, replace: true },
+                                );
+                            }}
+                            className="flex items-center overflow-hidden rounded-[8px] border border-[#dce3ea] bg-white"
+                        >
+                            <input
+                                type="search"
+                                value={search}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setSearch(val);
+                                    if (val === '') {
+                                        router.get(
+                                            '/admin/business-settings/zone',
+                                            {},
+                                            { preserveState: true, replace: true },
+                                        );
+                                    }
+                                }}
+                                placeholder="Search business zone"
+                                className="h-[36px] w-48 border-0 px-3 text-xs text-[#334257] placeholder:text-[#98a6b3] focus:outline-none sm:w-56"
+                            />
+                            <button
+                                type="submit"
+                                className="grid h-[36px] w-[38px] place-items-center bg-[#107980] text-white hover:bg-[#006161]"
+                                aria-label="Search zones"
+                            >
+                                <Search className="h-3.5 w-3.5" />
+                            </button>
                         </form>
+
+                        <div className="relative">
+                            <button
+                                type="button"
+                                onClick={() => setExportMenuOpen((v) => !v)}
+                                className="inline-flex h-[36px] items-center gap-1.5 rounded-[8px] border border-[#dce3ea] bg-white px-3.5 text-xs font-semibold text-[#334257] hover:bg-[#f7f9fb]"
+                            >
+                                <Download className="h-3.5 w-3.5" />
+                                Export
+                                <ChevronDown className="h-3.5 w-3.5 text-[#7a879b]" />
+                            </button>
+                            {exportMenuOpen && (
+                                <div className="absolute right-0 z-20 mt-1 w-36 rounded-[8px] border border-[#dce3ea] bg-white py-1 shadow-lg">
+                                    <a
+                                        href={`/admin/business-settings/zone/export/xlsx?search=${encodeURIComponent(search)}`}
+                                        onClick={() => setExportMenuOpen(false)}
+                                        className="block px-3.5 py-2 text-xs font-medium text-[#334257] hover:bg-[#f7f9fb]"
+                                    >
+                                        Excel (.xlsx)
+                                    </a>
+                                    <a
+                                        href={`/admin/business-settings/zone/export/csv?search=${encodeURIComponent(search)}`}
+                                        onClick={() => setExportMenuOpen(false)}
+                                        className="block px-3.5 py-2 text-xs font-medium text-[#334257] hover:bg-[#f7f9fb]"
+                                    >
+                                        CSV (.csv)
+                                    </a>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+
+                <DataTable
+                    columns={columns}
+                    data={zones.data}
+                    pagination={{
+                        currentPage: zones.current_page,
+                        perPage: zones.per_page,
+                        total: zones.total,
+                        lastPage: zones.last_page,
+                        onPageChange: (p) =>
+                            router.get('/admin/business-settings/zone', { page: p, search }, { preserveState: true }),
+                    }}
+                    emptyState={{
+                        icon: <MapPin className="h-8 w-8" />,
+                        title: 'No zones configured',
+                        description: 'Draw a polygon on the map above and click Submit to add your first zone.',
+                    }}
+                />
+            </div>
+
+            {/* Instructions ("View Demo") Modal matching Adminv4.3 offcanvas */}
+            {demoModalOpen && (
+                <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-end bg-slate-950/40">
+                    <div className="flex h-full w-full max-w-md flex-col justify-between bg-white shadow-2xl">
+                        <div>
+                            <div className="flex items-center justify-between border-b border-[#eaeeec] bg-[#f7f9fb] px-5 py-4">
+                                <h3 className="text-base font-semibold text-[#334257]">Instructions</h3>
+                                <button
+                                    type="button"
+                                    onClick={() => setDemoModalOpen(false)}
+                                    className="grid h-7 w-7 place-items-center rounded-full border border-[#dce3ea] bg-white text-[#4f5a54] hover:bg-[#f1f4f8]"
+                                >
+                                    <X className="h-4 w-4" />
+                                </button>
+                            </div>
+                            <div className="space-y-4 p-5 text-sm text-[#4f5a54]">
+                                <p>
+                                    Create &amp; connect dots in a specific area on the map to add a new business zone.
+                                </p>
+                                <div className="flex items-start gap-3 rounded-[10px] border border-[#eaeeec] bg-[#fafcfc] p-3.5">
+                                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] bg-[#e3f1f2] text-[#107980]">
+                                        <Hand className="h-4 w-4" />
+                                    </div>
+                                    <p className="text-xs leading-relaxed">
+                                        Use the <strong className="text-[#334257]">Hand Tool</strong> to pan and find your target zone area on Google Maps.
+                                    </p>
+                                </div>
+                                <div className="flex items-start gap-3 rounded-[10px] border border-[#eaeeec] bg-[#fafcfc] p-3.5">
+                                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] bg-[#e3f1f2] text-[#107980]">
+                                        <Pentagon className="h-4 w-4" />
+                                    </div>
+                                    <p className="text-xs leading-relaxed">
+                                        Use the <strong className="text-[#334257]">Shape Tool</strong> to click points around the zone boundary (minimum 3 points). Once 3+ points are plotted, click the <strong className="text-emerald-700">green first dot</strong> (or <strong>Close Shape</strong>) to complete and adjust the polygon.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="border-t border-[#eaeeec] p-4 flex justify-end">
+                            <button
+                                type="button"
+                                onClick={() => setDemoModalOpen(false)}
+                                className="rounded-[8px] bg-[#107980] px-5 py-2 text-xs font-semibold text-white hover:bg-[#006161]"
+                            >
+                                Got it
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}
@@ -690,7 +926,7 @@ function ZonesContent({ zones, modules, readiness, platformPayments, filters }: 
                                 </div>
                                 <div>
                                     <h2 className="text-base font-semibold text-slate-900">Connect Modules — {connectZone.name}</h2>
-                                    <p className="text-xs text-slate-500">Select modules served in this zone and configure payment & COD caps.</p>
+                                    <p className="text-xs text-slate-500">Select modules served in this zone and configure payment &amp; COD caps.</p>
                                 </div>
                             </div>
                             <button
@@ -843,10 +1079,10 @@ function ZonesContent({ zones, modules, readiness, platformPayments, filters }: 
 export default function Zones(props: ZonesPageProps) {
     return (
         <AdminShell
-            title="Singapore Zones & Polygons"
-            subtitle="Manage GeoJSON delivery boundaries, Z3 activation readiness, and module connections."
+            title="Zone Setup"
+            subtitle="Name the zone, draw its polygon boundary on Google Maps, and connect business modules."
         >
-            <Head title="Zones & Polygons" />
+            <Head title="Zone Setup" />
             <ZonesContent {...props} />
         </AdminShell>
     );

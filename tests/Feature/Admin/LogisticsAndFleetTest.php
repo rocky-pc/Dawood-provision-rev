@@ -135,6 +135,15 @@ class LogisticsAndFleetTest extends TestCase
             ->getJson('/admin/zone/check-location?lat=1.335&lng=103.74')
             ->assertStatus(200)
             ->assertJsonPath('inside', true);
+
+        // 5. Zone index Inertia page passes Google Maps config & existingZonePolygons
+        $this->actingAs($this->superAdmin, 'admin')
+            ->withSession($this->adminSession)
+            ->get('/admin/business-settings/zone')
+            ->assertStatus(200)
+            ->assertSee('Logistics\/Zones')
+            ->assertSee('existingZonePolygons')
+            ->assertSee('mapConfig');
     }
 
     public function test_delivery_management_quote_and_crud_endpoints(): void
